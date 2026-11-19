@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:tourism_mobile/core/cache/api_cache.dart';
 import 'package:tourism_mobile/core/config/app_config.dart';
 import 'package:tourism_mobile/core/network/api_client.dart';
 import 'package:tourism_mobile/features/articles/data/api_articles_repository.dart';
@@ -53,11 +54,44 @@ final myArticlesProvider = FutureProvider.autoDispose<ArticleListPage>((
   return ref.watch(articlesRepositoryProvider).listMyArticles();
 });
 
-/// Лента блогов для главной. Отдельно от [articlesByRouteProvider] и прочих
-/// точечных выборок: здесь просто свежие опубликованные статьи.
-final homeArticlesProvider = FutureProvider<ArticleListPage>((ref) {
-  return ref.watch(articlesRepositoryProvider).listArticles(limit: 20);
+typedef ArticleFeedViewer = ({String? userId, bool isAuthenticated});
+
+final homeArticlesViewerProvider = Provider<ArticleFeedViewer>((ref) {
+  return ref.watch(
+    sessionProvider.select((session) {
+      return (userId: session.userId, isAuthenticated: session.isAuthenticated);
+    }),
+  );
 });
+
+final _homeArticlesCacheProvider = Provider<ApiCache<int, ArticleListPage>>((
+  ref,
+) {
+  // Article summaries can carry viewer-specific data. Renew the cache when
+  // switching accounts or repositories, and discard late responses.
+  ref.watch(homeArticlesViewerProvider);
+  ref.watch(articlesRepositoryProvider);
+  final registry = ref.watch(apiCacheRegistryProvider);
+  final cache = ApiCache<int, ArticleListPage>(ttl: catalogReadCacheTtl);
+  registry.register(cache);
+  ref.onDispose(() => registry.unregister(cache));
+  return cache;
+});
+
+/// Лента свежих опубликованных статей для главной.
+final homeArticlesProvider = FutureProvider.autoDispose
+    .family<ArticleListPage, ArticleFeedViewer>((ref, viewer) {
+      // A still-mounted subscription from the last account must not fetch
+      // or receive the current viewer's feed.
+      if (ref.watch(homeArticlesViewerProvider) != viewer) {
+        return const ArticleListPage(items: [], total: 0);
+      }
+      const limit = 20;
+      final repository = ref.watch(articlesRepositoryProvider);
+      return ref
+          .watch(_homeArticlesCacheProvider)
+          .getOrLoad(limit, () => repository.listArticles(limit: limit));
+    });
 
 final articleDetailsProvider = FutureProvider.autoDispose
     .family<Article, String>((ref, articleId) {
@@ -95,9 +129,15 @@ final articleRelatedProvider = FutureProvider.autoDispose
 /// this thin overlay is reverted on failure rather than round-tripping the
 /// whole article again.
 final articleLikeOverlayProvider = StateProvider.autoDispose
-    .family<ArticleLikeStatus?, String>((ref, articleId) => null);
+    .family<ArticleLikeStatus?, String>((ref, articleId) {
+      ref.watch(homeArticlesViewerProvider);
+      return null;
+    });
 
 /// The same overlay trick for the bookmark toggle — `null` means "trust the
 /// article's own `savedByMe`".
 final articleSavedOverlayProvider = StateProvider.autoDispose
-    .family<bool?, String>((ref, articleId) => null);
+    .family<bool?, String>((ref, articleId) {
+      ref.watch(homeArticlesViewerProvider);
+      return null;
+    });

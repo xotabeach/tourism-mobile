@@ -143,6 +143,7 @@ void _invalidateScope(
       container.invalidate(myCompanionGroupsProvider);
       container.invalidate(homeRoutesProvider);
       container.invalidate(homePlacesProvider);
+      container.invalidate(homeArticlesProvider);
       container.invalidate(routesListProvider);
       container.invalidate(placesListProvider);
       container.invalidate(topTravelersProvider);
@@ -167,6 +168,7 @@ Future<void> _awaitPrimary(
       await Future.wait([
         container.refresh(homeRoutesProvider.future),
         container.refresh(homePlacesProvider.future),
+        _refreshHomeArticles(container),
       ]);
     case AppDataRefreshScope.routesCatalog:
       await container.refresh(routesListProvider.future);
@@ -186,6 +188,7 @@ Future<void> _awaitPrimary(
       final jobs = <Future<Object?>>[
         container.refresh(homeRoutesProvider.future),
         container.refresh(homePlacesProvider.future),
+        _refreshHomeArticles(container),
         container.refresh(routesListProvider.future),
         container.refresh(placesListProvider.future),
       ];
@@ -193,6 +196,21 @@ Future<void> _awaitPrimary(
         jobs.add(container.refresh(publicProfileProvider(userId).future));
       }
       await Future.wait(jobs);
+  }
+}
+
+Future<void> _refreshHomeArticles(ProviderContainer container) async {
+  final viewer = container.read(homeArticlesViewerProvider);
+  final subscription = container.listen(
+    homeArticlesProvider(viewer).future,
+    (_, _) {},
+  );
+  try {
+    await subscription.read();
+  } on Object {
+    // The article section handles its own errors.
+  } finally {
+    subscription.close();
   }
 }
 

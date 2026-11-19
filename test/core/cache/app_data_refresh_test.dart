@@ -3,6 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tourism_mobile/core/cache/api_cache.dart';
 import 'package:tourism_mobile/core/cache/app_data_refresh.dart';
+import 'package:tourism_mobile/features/articles/application/articles_providers.dart';
+import 'package:tourism_mobile/features/articles/domain/article.dart';
+import 'package:tourism_mobile/features/articles/domain/articles_repository.dart';
+import 'package:tourism_mobile/features/onboarding/application/session_provider.dart';
 import 'package:tourism_mobile/features/places/application/places_providers.dart';
 import 'package:tourism_mobile/features/places/domain/place.dart';
 import 'package:tourism_mobile/features/places/domain/places_repository.dart';
@@ -12,6 +16,27 @@ import 'package:tourism_mobile/features/routes/application/routes_providers.dart
 import 'package:tourism_mobile/features/routes/domain/route.dart';
 
 import '../../support/test_overrides.dart';
+
+class _CountingArticlesRepository implements ArticlesRepository {
+  var listCalls = 0;
+
+  @override
+  Future<ArticleListPage> listArticles({
+    String? relatedRouteId,
+    String? relatedPlaceId,
+    String? authorUserId,
+    String? query,
+    ArticleFeedSort sort = ArticleFeedSort.newest,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    listCalls++;
+    return const ArticleListPage(items: [], total: 0);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _CountingPlacesRepository implements PlacesRepository {
   var listCalls = 0;
@@ -136,6 +161,63 @@ void main() {
 
       final after = await container.read(homeRoutesProvider.future);
       expect(after.items, isNotEmpty);
+    });
+
+    test('home articles reload on refresh and after sign-out', () async {
+      final repository = _CountingArticlesRepository();
+      final container = ProviderContainer(
+        overrides: [
+          ...testSessionOverrides(onboardingCompleted: true),
+          articlesRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      addTearDown(container.dispose);
+      final viewer = container.read(homeArticlesViewerProvider);
+      final feedProvider = homeArticlesProvider(viewer);
+      final feed = container.listen(feedProvider.future, (_, _) {});
+      await feed.read();
+      expect(repository.listCalls, 1);
+
+      container.invalidate(feedProvider);
+      await feed.read();
+      expect(repository.listCalls, 1);
+
+      await refreshAppDataInContainer(
+        container,
+        scope: AppDataRefreshScope.home,
+      );
+      expect(repository.listCalls, 2);
+
+      await container.read(sessionProvider.notifier).clearSession();
+      final signedOut = homeArticlesProvider(
+        container.read(homeArticlesViewerProvider),
+      );
+      final guestFeed = container.listen(signedOut, (_, _) {});
+      expect(guestFeed.read().hasValue, isFalse);
+      await container.read(signedOut.future);
+      expect(repository.listCalls, 3);
+      await feed.read();
+      expect(repository.listCalls, 3);
+    });
+
+    test('mounted article reactions reset when the viewer signs out', () async {
+      final container = ProviderContainer(
+        overrides: testSessionOverrides(onboardingCompleted: true),
+      );
+      addTearDown(container.dispose);
+      final like = articleLikeOverlayProvider('article-1');
+      final bookmark = articleSavedOverlayProvider('article-1');
+      final likeSubscription = container.listen(like, (_, _) {});
+      final bookmarkSubscription = container.listen(bookmark, (_, _) {});
+      final oldLike = container.read(like.notifier);
+      oldLike.state = const ArticleLikeStatus(likeCount: 1, likedByMe: true);
+      container.read(bookmark.notifier).state = true;
+
+      await container.read(sessionProvider.notifier).clearSession();
+
+      expect(likeSubscription.read(), isNull);
+      expect(bookmarkSubscription.read(), isNull);
+      expect(oldLike.mounted, isFalse);
     });
 
     test('home and myRoutes scopes refetch places', () async {

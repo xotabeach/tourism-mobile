@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+const catalogReadCacheTtl = Duration(minutes: 30);
+
 class _CacheEntry<V> {
   _CacheEntry(this.value, this.expiresAt);
   final V value;
@@ -61,6 +63,11 @@ class ApiCacheRegistry {
 
   void register(ApiCache<dynamic, dynamic> cache) {
     _caches.add(cache);
+  }
+
+  void unregister(ApiCache<dynamic, dynamic> cache) {
+    cache.invalidate();
+    _caches.remove(cache);
   }
 
   void invalidateAll() {

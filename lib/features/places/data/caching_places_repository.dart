@@ -4,12 +4,8 @@ import 'package:tourism_mobile/features/places/domain/places_repository.dart';
 
 class CachingPlacesRepository implements PlacesRepository {
   CachingPlacesRepository(this._inner, {required ApiCacheRegistry registry})
-    : _listCache = ApiCache<String, PlaceListPage>(
-        ttl: const Duration(minutes: 30),
-      ),
-      _detailCache = ApiCache<String, PlaceDetail>(
-        ttl: const Duration(minutes: 30),
-      ) {
+    : _listCache = ApiCache<String, PlaceListPage>(ttl: catalogReadCacheTtl),
+      _detailCache = ApiCache<String, PlaceDetail>(ttl: catalogReadCacheTtl) {
     registry.register(_listCache);
     registry.register(_detailCache);
   }

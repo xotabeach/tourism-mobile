@@ -507,6 +507,11 @@ class _ReactionsPanel extends ConsumerWidget {
     final overlayNotifier = ref.read(
       articleLikeOverlayProvider(article.id).notifier,
     );
+    final viewer = ref.read(homeArticlesViewerProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
+    bool stillCurrent() =>
+        overlayNotifier.mounted &&
+        container.read(homeArticlesViewerProvider) == viewer;
     final previous = overlayNotifier.state;
     final optimisticCount = currentlyLiked
         ? (overlayNotifier.state?.likeCount ?? article.likeCount) - 1
@@ -519,13 +524,14 @@ class _ReactionsPanel extends ConsumerWidget {
       final result = await ref
           .read(articlesRepositoryProvider)
           .setLike(article.id, liked: !currentlyLiked);
+      if (!stillCurrent()) return;
       overlayNotifier.state = result;
     } on AppFailure catch (error) {
+      if (!stillCurrent()) return;
       overlayNotifier.state = previous;
-      if (context.mounted) {
-        showAppNotice(context, error.message);
-      }
+      if (context.mounted) showAppNotice(context, error.message);
     } on Object {
+      if (!stillCurrent()) return;
       overlayNotifier.state = previous;
       if (context.mounted) {
         showAppNotice(context, 'Не удалось поставить лайк');
@@ -577,14 +583,20 @@ class _SaveButton extends ConsumerWidget {
     final overlayNotifier = ref.read(
       articleSavedOverlayProvider(article.id).notifier,
     );
+    final viewer = ref.read(homeArticlesViewerProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
+    bool stillCurrent() =>
+        overlayNotifier.mounted &&
+        container.read(homeArticlesViewerProvider) == viewer;
     final previous = overlayNotifier.state;
     overlayNotifier.state = !currentlySaved;
     try {
       final result = await ref
           .read(articlesRepositoryProvider)
           .setSaved(article.id, saved: !currentlySaved);
-      overlayNotifier.state = result;
-      ref.invalidate(savedArticlesProvider);
+      if (container.read(homeArticlesViewerProvider) != viewer) return;
+      container.invalidate(savedArticlesProvider);
+      if (overlayNotifier.mounted) overlayNotifier.state = result;
       if (context.mounted) {
         showAppNotice(
           context,
@@ -592,11 +604,13 @@ class _SaveButton extends ConsumerWidget {
         );
       }
     } on AppFailure catch (error) {
+      if (!stillCurrent()) return;
       overlayNotifier.state = previous;
       if (context.mounted) {
         showAppNotice(context, error.message);
       }
     } on Object {
+      if (!stillCurrent()) return;
       overlayNotifier.state = previous;
       if (context.mounted) {
         showAppNotice(context, 'Не удалось сохранить статью');
