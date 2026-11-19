@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:tourism_mobile/core/cache/api_cache.dart';
 import 'package:tourism_mobile/core/config/app_config.dart';
 import 'package:tourism_mobile/core/design/app_colors.dart';
 import 'package:tourism_mobile/core/design/app_radii.dart';
@@ -64,7 +65,10 @@ class PlaceDetailsScreen extends ConsumerWidget {
           onBack: () => context.pop(),
         ),
         error: (_, _) => AppAsyncErrorView(
-          onRetry: () => ref.invalidate(placeDetailProvider(placeId)),
+          onRetry: () {
+            ref.read(apiCacheRegistryProvider).invalidateAll();
+            ref.invalidate(placeDetailProvider(placeId));
+          },
         ),
       ),
     );
@@ -443,7 +447,10 @@ class _PlaceInformationSheet extends ConsumerWidget {
             loading: () => const _RelatedRoutesLoading(),
             error: (_, _) => _InlineError(
               label: 'Не удалось загрузить маршруты',
-              onRetry: () => ref.invalidate(routesForPlaceProvider(place.id)),
+              onRetry: () {
+                ref.read(apiCacheRegistryProvider).invalidateAll();
+                ref.invalidate(routesForPlaceProvider(place.id));
+              },
             ),
             data: (page) => _RelatedRoutesCarousel(routes: page.items),
           ),

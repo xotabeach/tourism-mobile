@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:tourism_mobile/core/cache/api_cache.dart';
 import 'package:tourism_mobile/core/config/app_config.dart';
 import 'package:tourism_mobile/core/design/app_colors.dart';
 import 'package:tourism_mobile/core/design/app_expert_style.dart';
@@ -163,9 +164,20 @@ class _RouteDetailsScreenState extends ConsumerState<RouteDetailsScreen>
             initial.publicationStatus != null) &&
         (initial.publicationStatus != 'published' ||
             initial.visibility != 'public');
-    final routeAsync = ownerPreview
-        ? ref.watch(ownRouteDetailProvider(widget.routeId))
-        : ref.watch(routeDetailProvider(widget.routeId));
+    final detailProvider = ownerPreview
+        ? ownRouteDetailProvider(widget.routeId)
+        : routeDetailProvider(widget.routeId);
+    final routeAsync = ref.watch(detailProvider);
+
+    void invalidateDetail() {
+      ref.read(apiCacheRegistryProvider).invalidateAll();
+      ref.invalidate(detailProvider);
+    }
+
+    Future<void> reload() async {
+      invalidateDetail();
+      await ref.read(detailProvider.future);
+    }
 
     return Scaffold(
       backgroundColor: AppColors.elevatedSurface,
@@ -173,20 +185,16 @@ class _RouteDetailsScreenState extends ConsumerState<RouteDetailsScreen>
         skipLoadingOnReload: true,
         skipLoadingOnRefresh: true,
         skipError: true,
-        data: _buildContent,
+        data: (route) => _buildContent(route, reload),
         loading: () => widget.initialRoute == null
             ? DetailsHeroLoadingView(onBack: () => context.pop())
             : _buildInitialContent(widget.initialRoute!),
-        error: (_, _) => AppAsyncErrorView(
-          onRetry: () => ownerPreview
-              ? ref.invalidate(ownRouteDetailProvider(widget.routeId))
-              : ref.invalidate(routeDetailProvider(widget.routeId)),
-        ),
+        error: (_, _) => AppAsyncErrorView(onRetry: invalidateDetail),
       ),
     );
   }
 
-  Widget _buildContent(RouteDetail route) {
+  Widget _buildContent(RouteDetail route, Future<void> Function() reload) {
     final config = ref.watch(appConfigProvider);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final isFavorite = ref.watch(
@@ -225,10 +233,7 @@ class _RouteDetailsScreenState extends ConsumerState<RouteDetailsScreen>
         child: RefreshIndicator(
           // Отзывы, избранное и статус публикации меняются, пока экран
           // открыт; тянем вниз — перечитываем маршрут целиком.
-          onRefresh: () async {
-            ref.invalidate(routeDetailProvider(widget.routeId));
-            await ref.read(routeDetailProvider(widget.routeId).future);
-          },
+          onRefresh: reload,
           child: CustomScrollView(
             key: const ValueKey('route-details-list'),
             controller: _scrollController,

@@ -16,6 +16,7 @@ class ApiCache<K, V> {
 
   final Duration ttl;
   final _entries = <K, _CacheEntry<V>>{};
+  int _generation = 0;
 
   V? get(K key) {
     final entry = _entries[key];
@@ -31,7 +32,19 @@ class ApiCache<K, V> {
     _entries[key] = _CacheEntry(value, DateTime.now().add(ttl));
   }
 
+  /// Loads from the source on a miss. An invalidated in-flight load may still
+  /// finish for its original caller, but it cannot restore a cleared entry.
+  Future<V> getOrLoad(K key, Future<V> Function() load) async {
+    final cached = get(key);
+    if (cached != null) return cached;
+    final generation = _generation;
+    final value = await load();
+    if (generation == _generation) set(key, value);
+    return value;
+  }
+
   void invalidate([K? key]) {
+    _generation++;
     if (key != null) {
       _entries.remove(key);
     } else {
