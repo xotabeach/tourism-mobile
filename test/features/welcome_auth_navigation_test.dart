@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:tourism_mobile/app.dart';
 import 'package:tourism_mobile/features/onboarding/presentation/welcome_screen.dart';
@@ -8,6 +9,52 @@ import 'package:tourism_mobile/features/onboarding/presentation/welcome_screen.d
 import '../support/test_overrides.dart';
 
 void main() {
+  testWidgets('privacy policy is readable before signing in', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: testSessionOverrides(),
+        child: const TourismApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Начать путешествие'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Политика конфиденциальности'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Политика конфиденциальности:'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ПО НОМЕРУ'), findsOneWidget);
+  });
+
+  testWidgets('public legal pages can return without a previous route', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: testSessionOverrides(),
+        child: const TourismApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(WelcomeScreen)));
+
+    for (final (path, title) in [
+      ('/privacy-policy', 'Политика конфиденциальности:'),
+      ('/personal-data-consent', 'Согласие на обработку персональных данных:'),
+    ]) {
+      router.go(path);
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+      await tester.pumpAndSettle();
+      expect(find.byType(WelcomeScreen), findsOneWidget);
+    }
+  });
+
   testWidgets('OTP screen can go back to phone entry', (tester) async {
     await tester.pumpWidget(
       ProviderScope(

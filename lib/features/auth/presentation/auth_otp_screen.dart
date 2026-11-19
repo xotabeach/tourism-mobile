@@ -261,6 +261,18 @@ class _AuthOtpScreenState extends ConsumerState<AuthOtpScreen>
                 label: consentsRequired ? 'Начать путешествие' : 'Войти',
                 onPressed: _canSubmit && !_submitting ? _startJourney : null,
               ),
+              TextButton(
+                onPressed: () => context.pushNamed(AppRouteNames.privacyPolicy),
+                child: const Text('Политика конфиденциальности'),
+              ),
+              if (consentsRequired)
+                TextButton(
+                  onPressed: () =>
+                      context.pushNamed(AppRouteNames.personalDataConsent),
+                  child: const Text(
+                    'Согласие на обработку персональных данных',
+                  ),
+                ),
             ],
           ),
         ),

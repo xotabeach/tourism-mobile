@@ -137,6 +137,7 @@ class SettingsScaffold extends StatelessWidget {
     required this.children,
     this.showSave = false,
     this.onSave,
+    this.onBack,
     this.headerOverlay,
     this.padding,
     this.spaceChildren = true,
@@ -155,6 +156,7 @@ class SettingsScaffold extends StatelessWidget {
   final List<Widget> children;
   final bool showSave;
   final VoidCallback? onSave;
+  final VoidCallback? onBack;
 
   /// Optional content above the title (e.g. Travel+ banner).
   final Widget? headerOverlay;
@@ -190,6 +192,7 @@ class SettingsScaffold extends StatelessWidget {
                     SettingsTopBar(
                       showSave: showSave,
                       onSave: onSave ?? () => context.pop(),
+                      onBack: onBack,
                       title: barTitle,
                     ),
                   if (headerOverlay != null) ...[
@@ -262,6 +265,7 @@ class SettingsScaffold extends StatelessWidget {
                     child: SettingsTopBar(
                       showSave: showSave,
                       onSave: onSave ?? () => context.pop(),
+                      onBack: onBack,
                       title: barTitle,
                     ),
                   ),
