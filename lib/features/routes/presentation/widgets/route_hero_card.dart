@@ -15,6 +15,7 @@ import 'package:tourism_mobile/core/design/components/app_controls.dart';
 import 'package:tourism_mobile/core/design/components/app_favorite_icon.dart';
 import 'package:tourism_mobile/core/design/components/app_glass.dart';
 import 'package:tourism_mobile/core/design/components/app_notice.dart';
+import 'package:tourism_mobile/core/design/components/catalog_badge.dart';
 import 'package:tourism_mobile/core/format/rating_format.dart';
 import 'package:tourism_mobile/core/haptics/app_haptics.dart';
 import 'package:tourism_mobile/core/theme/app_images.dart';
@@ -85,9 +86,7 @@ String transportLabel(String? mode) {
 /// place categories — a separate change, not a label.
 List<String> routeTagLabels(RouteSummary route) {
   final season = seasonalityLabel(route.seasonality);
-  final badge = routeBadgeLabel(route.badge);
   return [
-    ?badge,
     transportLabel(route.transportMode),
     routeDifficultyText(route),
     if (route.suitableForChildren ?? false) 'С детьми',
@@ -96,9 +95,7 @@ List<String> routeTagLabels(RouteSummary route) {
   ];
 }
 
-/// «Популярное» and «Выбор редакции» (spec 19). `null` for no badge and for
-/// a value this build does not know. Temporary look: the badge is the first
-/// chip of the card until the design lands.
+/// «Популярное» and «Выбор редакции» (spec 19).
 String? routeBadgeLabel(String? badge) {
   return switch (badge) {
     'popular' => 'Популярное',
@@ -444,6 +441,7 @@ class _RouteCardContentState extends State<_RouteCardContent> {
   Widget build(BuildContext context) {
     final bolts = route.shownDifficulty;
     final chipTags = tags.isNotEmpty ? tags : routeTagLabels(route);
+    final badgeLabel = routeBadgeLabel(route.badge);
     final actionOpacity = (1 - visualProgress * 1.35).clamp(0.0, 1.0);
     final compact = variant == RouteCardVariant.list;
     final publiclyAvailable =
@@ -640,8 +638,22 @@ class _RouteCardContentState extends State<_RouteCardContent> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (route.ratingAverage != null) ...[
-                                _RatingPill(route: route),
+                              if (route.ratingAverage != null ||
+                                  badgeLabel != null) ...[
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (route.ratingAverage != null) ...[
+                                      _RatingPill(route: route),
+                                      if (badgeLabel != null)
+                                        const SizedBox(width: 6),
+                                    ],
+                                    if (badgeLabel != null)
+                                      Flexible(
+                                        child: CatalogBadge(label: badgeLabel),
+                                      ),
+                                  ],
+                                ),
                                 const SizedBox(height: AppSpacing.xs),
                               ],
                               Text(

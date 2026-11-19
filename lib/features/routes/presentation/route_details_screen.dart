@@ -15,6 +15,7 @@ import 'package:tourism_mobile/core/design/app_typography.dart';
 import 'package:tourism_mobile/core/design/components/app_async_error.dart';
 import 'package:tourism_mobile/core/design/components/app_notice.dart';
 import 'package:tourism_mobile/core/design/components/app_skeleton.dart';
+import 'package:tourism_mobile/core/design/components/catalog_badge.dart';
 import 'package:tourism_mobile/core/design/components/details_hero_loading_view.dart';
 import 'package:tourism_mobile/core/diagnostics/route_open_watch.dart';
 import 'package:tourism_mobile/core/errors/app_failure.dart';
@@ -194,6 +195,7 @@ class _RouteDetailsScreenState extends ConsumerState<RouteDetailsScreen>
     );
     final authorName = route.authorLabel ?? 'КрымТрип редакция';
     final statusLabel = routeStatusLabel(route);
+    final badgeLabel = routeBadgeLabel(route.badge);
     final publiclyAvailable =
         route.publicationStatus == null ||
         (route.publicationStatus == 'published' &&
@@ -327,15 +329,29 @@ class _RouteDetailsScreenState extends ConsumerState<RouteDetailsScreen>
                             color: AppColors.primaryInk,
                           ),
                         ),
-                        if (route.ratingAverage != null) ...[
+                        if (route.ratingAverage != null ||
+                            badgeLabel != null) ...[
                           const SizedBox(height: 8),
-                          _RatingLine(
-                            average: route.ratingAverage!,
-                            count: route.ratingCount,
-                            onTap: () => setState(
-                              () => _selectedSection =
-                                  _RouteDetailsSection.comments,
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (route.ratingAverage != null) ...[
+                                _RatingLine(
+                                  average: route.ratingAverage!,
+                                  count: route.ratingCount,
+                                  onTap: () => setState(
+                                    () => _selectedSection =
+                                        _RouteDetailsSection.comments,
+                                  ),
+                                ),
+                                if (badgeLabel != null)
+                                  const SizedBox(width: 8),
+                              ],
+                              if (badgeLabel != null)
+                                Flexible(
+                                  child: CatalogBadge(label: badgeLabel),
+                                ),
+                            ],
                           ),
                         ],
                         if (route.description != null) ...[

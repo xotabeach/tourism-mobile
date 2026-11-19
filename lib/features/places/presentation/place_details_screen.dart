@@ -13,6 +13,7 @@ import 'package:tourism_mobile/core/design/components/app_async_error.dart';
 import 'package:tourism_mobile/core/design/components/app_favorite_icon.dart';
 import 'package:tourism_mobile/core/design/components/app_notice.dart';
 import 'package:tourism_mobile/core/design/components/app_skeleton.dart';
+import 'package:tourism_mobile/core/design/components/catalog_badge.dart';
 import 'package:tourism_mobile/core/design/components/collapsing_hero_header.dart';
 import 'package:tourism_mobile/core/design/components/details_hero_loading_view.dart';
 import 'package:tourism_mobile/core/device/external_maps.dart';
@@ -390,8 +391,11 @@ class _PlaceInformationSheet extends ConsumerWidget {
               color: AppColors.primaryInk,
             ),
           ),
-          if (place.badge == 'popular' ||
-              place.categories.isNotEmpty ||
+          if (place.badge == 'popular') ...[
+            const SizedBox(height: 8),
+            const CatalogBadge.popular(),
+          ],
+          if (place.categories.isNotEmpty ||
               place.difficulty != null ||
               place.isPaid) ...[
             const SizedBox(height: 10),
@@ -399,8 +403,6 @@ class _PlaceInformationSheet extends ConsumerWidget {
               spacing: 6,
               runSpacing: 6,
               children: [
-                if (place.badge == 'popular')
-                  const _PlaceInfoTag(label: 'Популярное'),
                 for (final category in place.categories.take(3))
                   _PlaceInfoTag(label: category.name),
                 if (place.difficulty != null)
