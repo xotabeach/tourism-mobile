@@ -78,8 +78,12 @@ class _InvitePrivacyScreenState extends ConsumerState<InvitePrivacyScreen> {
     final loadedPolicy = ref.watch(invitePolicyProvider);
     final policy = _pending ?? loadedPolicy.valueOrNull;
     final blocked = ref.watch(blockedPeopleProvider);
+    final heading = AppTypography.settingsSectionTitle.copyWith(
+      fontWeight: FontWeight.w600,
+    );
     return SettingsScaffold(
       title: 'Приглашения:',
+      titleStyle: heading,
       children: [
         const _PrivacyHint(
           'Кто может звать вас в совместное прохождение маршрутов и в соавторство',
@@ -121,11 +125,13 @@ class _InvitePrivacyScreenState extends ConsumerState<InvitePrivacyScreen> {
                     key: ValueKey('invite-policy-${value.name}'),
                     title: title,
                     titleWeight: FontWeight.w500,
+                    rowHeight: 60,
                     subtitle: subtitle,
                     trailing: Icon(
                       policy == value
                           ? Icons.radio_button_checked_rounded
                           : Icons.radio_button_off_rounded,
+                      size: 26,
                       color: policy == value
                           ? SettingsColors.accentIcon
                           : AppColors.secondaryInk,
@@ -141,7 +147,7 @@ class _InvitePrivacyScreenState extends ConsumerState<InvitePrivacyScreen> {
           ),
         ),
         const SizedBox(height: 4),
-        const Text('Черный список:', style: AppTypography.settingsSectionTitle),
+        Text('Черный список:', style: heading),
         const _PrivacyHint(
           'Люди в этом списке не могут позвать вас в группу или в соавторство. '
           'Человек не узнает о блокировке.',

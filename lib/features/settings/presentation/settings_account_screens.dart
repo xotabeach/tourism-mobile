@@ -36,6 +36,9 @@ class SettingsAccountScreen extends ConsumerWidget {
         : 'Верификация по номеру';
     return SettingsScaffold(
       title: 'Настройки профиля:',
+      titleStyle: AppTypography.settingsSectionTitle.copyWith(
+        fontWeight: FontWeight.w600,
+      ),
       children: [
         SettingsNavTile(
           titleWeight: FontWeight.w500,

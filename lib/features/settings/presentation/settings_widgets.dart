@@ -133,6 +133,7 @@ class SettingsScaffold extends StatelessWidget {
   const SettingsScaffold({
     super.key,
     this.title,
+    this.titleStyle,
     this.subtitle,
     required this.children,
     this.showSave = false,
@@ -146,6 +147,7 @@ class SettingsScaffold extends StatelessWidget {
   });
 
   final String? title;
+  final TextStyle? titleStyle;
 
   /// List screens in the newer design («Истории чатов с ИИ (5)», «Подписчики
   /// Никиты (29)») put a short title in the top bar instead of the brand and
@@ -204,7 +206,7 @@ class SettingsScaffold extends StatelessWidget {
                     ),
                     Text(
                       title!,
-                      style: AppTypography.settingsSectionTitle,
+                      style: titleStyle ?? AppTypography.settingsSectionTitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -461,6 +463,7 @@ class SettingsNavTile extends StatelessWidget {
     this.trailing,
     this.emphasized = false,
     this.dense = false,
+    this.rowHeight,
     this.footer,
   }) : assert(icon == null || iconAsset == null);
 
@@ -480,13 +483,16 @@ class SettingsNavTile extends StatelessWidget {
   final Widget? trailing;
   final bool emphasized;
   final bool dense;
+  final double? rowHeight;
 
   @override
   Widget build(BuildContext context) {
     final hasSubtitle = subtitle != null && subtitle!.isNotEmpty;
-    final height = dense || !hasSubtitle
-        ? SettingsMetrics.rowHeightDense
-        : SettingsMetrics.rowHeight;
+    final height =
+        rowHeight ??
+        (dense || !hasSubtitle
+            ? SettingsMetrics.rowHeightDense
+            : SettingsMetrics.rowHeight);
     final bg = emphasized ? SettingsColors.accent : AppColors.elevatedSurface;
     final titleColor = emphasized ? Colors.white : AppColors.settingsInk;
     final subColor = emphasized
