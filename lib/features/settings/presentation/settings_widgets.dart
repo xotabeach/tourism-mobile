@@ -453,6 +453,7 @@ class SettingsNavTile extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.titleWeight,
     this.icon,
     this.iconAsset,
     this.coloredIconAsset,
@@ -469,6 +470,7 @@ class SettingsNavTile extends StatelessWidget {
 
   final String title;
   final String? subtitle;
+  final FontWeight? titleWeight;
   final IconData? icon;
   final String? iconAsset;
 
@@ -555,6 +557,7 @@ class SettingsNavTile extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: AppTypography.settingsRowTitle.copyWith(
                               color: titleColor,
+                              fontWeight: titleWeight,
                             ),
                           ),
                           if (hasSubtitle) ...[

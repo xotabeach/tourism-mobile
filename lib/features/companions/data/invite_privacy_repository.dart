@@ -22,16 +22,25 @@ class BlockedPerson {
     required this.userId,
     required this.displayName,
     this.avatarUrl,
+    this.rankTitle,
+    this.beanKind,
+    this.beanHat,
   });
 
   final String userId;
   final String displayName;
   final String? avatarUrl;
+  final String? rankTitle;
+  final String? beanKind;
+  final String? beanHat;
 
   factory BlockedPerson.fromJson(Map<String, dynamic> json) => BlockedPerson(
     userId: json['id'] as String,
     displayName: json['display_name'] as String? ?? 'Путешественник',
     avatarUrl: json['avatar_url'] as String?,
+    rankTitle: json['rank_title'] as String?,
+    beanKind: json['bean_kind'] as String?,
+    beanHat: json['bean_hat'] as String?,
   );
 }
 

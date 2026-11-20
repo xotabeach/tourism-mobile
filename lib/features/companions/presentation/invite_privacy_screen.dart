@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:tourism_mobile/core/design/app_colors.dart';
+import 'package:tourism_mobile/core/design/app_iconography.dart';
 import 'package:tourism_mobile/core/design/app_typography.dart';
 import 'package:tourism_mobile/core/design/components/app_list_skeleton.dart';
 import 'package:tourism_mobile/core/design/components/app_notice.dart';
 import 'package:tourism_mobile/features/companions/application/companions_providers.dart';
 import 'package:tourism_mobile/features/companions/data/invite_privacy_repository.dart';
 import 'package:tourism_mobile/features/companions/presentation/companion_sheets.dart';
+import 'package:tourism_mobile/features/companions/presentation/user_avatar.dart';
 import 'package:tourism_mobile/features/settings/presentation/settings_widgets.dart';
 
 /// «Приглашения и блокировки» in the profile settings (FRONTEND-63, spec 11b
@@ -30,6 +32,7 @@ class _InvitePrivacyScreenState extends ConsumerState<InvitePrivacyScreen> {
   final _unblocking = <String>{};
 
   Future<void> _setPolicy(InvitePolicy policy) async {
+    if (_pending != null) return;
     setState(() => _pending = policy);
     try {
       await ref.read(invitePrivacyRepositoryProvider).setPolicy(policy);
@@ -49,6 +52,7 @@ class _InvitePrivacyScreenState extends ConsumerState<InvitePrivacyScreen> {
   }
 
   Future<void> _unblock(BlockedPerson person) async {
+    if (_unblocking.contains(person.userId)) return;
     setState(() => _unblocking.add(person.userId));
     try {
       await ref.read(invitePrivacyRepositoryProvider).unblock(person.userId);
@@ -71,55 +75,76 @@ class _InvitePrivacyScreenState extends ConsumerState<InvitePrivacyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final policy = _pending ?? ref.watch(invitePolicyProvider).valueOrNull;
+    final loadedPolicy = ref.watch(invitePolicyProvider);
+    final policy = _pending ?? loadedPolicy.valueOrNull;
     final blocked = ref.watch(blockedPeopleProvider);
     return SettingsScaffold(
       title: 'Приглашения:',
       children: [
-        const Text(
-          'Кто может звать вас в совместное прохождение и в соавторы '
-          'маршрута',
-          style: AppTypography.settingsRowSubtitle,
+        const _PrivacyHint(
+          'Кто может звать вас в совместное прохождение маршрутов и в соавторство',
         ),
-        SettingsSectionCard(
-          children: [
-            for (final (value, title, subtitle) in const [
-              (
-                InvitePolicy.mutual,
-                'Взаимные подписки',
-                'Те, на кого вы подписаны и кто подписан на вас',
+        loadedPolicy.when(
+          skipLoadingOnRefresh: true,
+          loading: () => const AppListSkeleton(rows: 2, rowHeight: 58),
+          error: (error, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                companionErrorText(error),
+                style: AppTypography.settingsRowSubtitle,
               ),
-              (
-                InvitePolicy.nobody,
-                'Никто',
-                'Приглашения не придут, войти можно по коду',
+              TextButton(
+                onPressed: () => ref.invalidate(invitePolicyProvider),
+                child: const Text('Повторить'),
               ),
-            ])
-              SettingsNavTile(
-                key: ValueKey('invite-policy-${value.name}'),
-                title: title,
-                subtitle: subtitle,
-                dense: true,
-                trailing: Icon(
-                  policy == value
-                      ? Icons.radio_button_checked_rounded
-                      : Icons.radio_button_off_rounded,
-                  color: policy == value
-                      ? AppColors.primaryInk
-                      : AppColors.secondaryInk,
+            ],
+          ),
+          data: (_) => Column(
+            children: [
+              for (final (value, title, subtitle) in const [
+                (
+                  InvitePolicy.mutual,
+                  'Взаимные подписки',
+                  'Те, на кого вы подписаны и кто подписан на вас',
                 ),
-                onTap: policy == value || _pending != null
-                    ? null
-                    : () => unawaited(_setPolicy(value)),
-              ),
-          ],
+                (
+                  InvitePolicy.nobody,
+                  'Никто',
+                  'Приглашения не придут, войти можно по коду',
+                ),
+              ]) ...[
+                Semantics(
+                  checked: policy == value,
+                  inMutuallyExclusiveGroup: true,
+                  child: SettingsNavTile(
+                    key: ValueKey('invite-policy-${value.name}'),
+                    title: title,
+                    titleWeight: FontWeight.w500,
+                    subtitle: subtitle,
+                    trailing: Icon(
+                      policy == value
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_off_rounded,
+                      color: policy == value
+                          ? SettingsColors.accentIcon
+                          : AppColors.secondaryInk,
+                    ),
+                    onTap: policy == value || _pending != null
+                        ? null
+                        : () => unawaited(_setPolicy(value)),
+                  ),
+                ),
+                if (value == InvitePolicy.mutual) const SizedBox(height: 4),
+              ],
+            ],
+          ),
         ),
-        const SizedBox(height: 8),
-        const Text('Заблокированные', style: AppTypography.sectionTitle),
-        const Text(
-          'Заблокированный человек не может позвать вас в группу или в '
-          'соавторы, а вы его. Он не узнает о блокировке.',
-          style: AppTypography.settingsRowSubtitle,
+        const SizedBox(height: 4),
+        const Text('Черный список:', style: AppTypography.settingsSectionTitle),
+        const _PrivacyHint(
+          'Люди в этом списке не могут позвать вас в группу или в соавторство. '
+          'Человек не узнает о блокировке.',
         ),
         blocked.when(
           skipLoadingOnRefresh: true,
@@ -138,20 +163,15 @@ class _InvitePrivacyScreenState extends ConsumerState<InvitePrivacyScreen> {
                   'Никого нет',
                   style: AppTypography.settingsRowSubtitle,
                 )
-              : SettingsSectionCard(
+              : Column(
                   children: [
                     for (final person in people)
-                      SettingsNavTile(
+                      _BlockedRow(
                         key: ValueKey('blocked-${person.userId}'),
-                        title: person.displayName,
-                        icon: Icons.block_rounded,
-                        dense: true,
-                        trailing: TextButton(
-                          onPressed: _unblocking.contains(person.userId)
-                              ? null
-                              : () => unawaited(_unblock(person)),
-                          child: const Text('Разблокировать'),
-                        ),
+                        person: person,
+                        onUnblock: _unblocking.contains(person.userId)
+                            ? null
+                            : () => unawaited(_unblock(person)),
                       ),
                   ],
                 ),
@@ -159,4 +179,68 @@ class _InvitePrivacyScreenState extends ConsumerState<InvitePrivacyScreen> {
       ],
     );
   }
+}
+
+class _PrivacyHint extends StatelessWidget {
+  const _PrivacyHint(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      const AppAssetIcon(
+        AppIconography.settingsChangeName,
+        size: 32,
+        color: SettingsColors.accentIcon,
+      ),
+      const SizedBox(width: 12),
+      Expanded(child: Text(text, style: AppTypography.settingsRowSubtitle)),
+    ],
+  );
+}
+
+class _BlockedRow extends StatelessWidget {
+  const _BlockedRow({super.key, required this.person, required this.onUnblock});
+
+  final BlockedPerson person;
+  final VoidCallback? onUnblock;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      children: [
+        UserAvatar(
+          userId: person.userId,
+          avatarUrl: person.avatarUrl,
+          beanKind: person.beanKind,
+          beanHat: person.beanHat,
+          size: 48,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                person.displayName,
+                style: AppTypography.settingsRowTitle.copyWith(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (person.rankTitle case final rank? when rank.isNotEmpty)
+                Text(rank, style: AppTypography.settingsRowSubtitle),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: 'Разблокировать ${person.displayName}',
+          onPressed: onUnblock,
+          icon: const Icon(Icons.close, color: AppColors.primaryInk),
+        ),
+      ],
+    ),
+  );
 }
