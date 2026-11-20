@@ -88,7 +88,9 @@ void main() {
     await tester.enterText(otpCodeField(), '1234');
     await tester.pump();
     await tester.tap(find.textContaining('политикой конфиденциальности'));
-    await tester.tap(find.textContaining('персональных данных'));
+    await tester.tap(
+      find.text('Я соглашаюсь\nс обработкой персональных данных'),
+    );
     await tester.pump();
     await tester.tap(find.text('Начать путешествие'));
     await tester.pumpAndSettle();
