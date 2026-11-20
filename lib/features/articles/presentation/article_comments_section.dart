@@ -53,8 +53,19 @@ class _ArticleCommentsSectionState
     super.dispose();
   }
 
+  ArticleDetailKey _request(ArticleFeedViewer viewer) =>
+      (articleId: widget.articleId, viewer: viewer);
+
   void _invalidate() {
-    ref.invalidate(articleCommentsProvider(widget.articleId));
+    ref.invalidate(
+      articleCommentsProvider(_request(ref.read(homeArticlesViewerProvider))),
+    );
+  }
+
+  void _commentChanged() {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final request = _request(ref.read(homeArticlesViewerProvider));
+    invalidateArticleDetails(container, request, includeSections: true);
   }
 
   void _startReply(ArticleComment comment) {
@@ -75,7 +86,8 @@ class _ArticleCommentsSectionState
 
   @override
   Widget build(BuildContext context) {
-    final commentsAsync = ref.watch(articleCommentsProvider(widget.articleId));
+    final viewer = ref.watch(homeArticlesViewerProvider);
+    final commentsAsync = ref.watch(articleCommentsProvider(_request(viewer)));
     final selfUserId = ref.watch(sessionProvider).userId;
 
     return Column(
@@ -90,7 +102,7 @@ class _ArticleCommentsSectionState
           onCancelReply: _cancelReply,
           onSubmitted: () {
             _cancelReply();
-            _invalidate();
+            _commentChanged();
           },
         ),
         const SizedBox(height: 14),
@@ -135,7 +147,7 @@ class _ArticleCommentsSectionState
                       isOwn: comment.authorUserId == selfUserId,
                       canDelete: _canDelete(comment, selfUserId),
                       onReply: () => _startReply(comment),
-                      onDeleted: _invalidate,
+                      onDeleted: _commentChanged,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -455,7 +467,7 @@ class _ArticleCommentTileState extends ConsumerState<_ArticleCommentTile> {
       await ref
           .read(articlesRepositoryProvider)
           .deleteComment(comment.articleId, comment.id);
-      onDeleted();
+      if (context.mounted) onDeleted();
     } on AppFailure catch (failure) {
       if (context.mounted) {
         showAppNotice(context, failure.message);
@@ -518,11 +530,9 @@ class _ArticleCommentComposerState
             body,
             replyToCommentId: widget.replyTo?.id,
           );
+      if (!mounted) return;
       _controller.clear();
       widget.onSubmitted();
-      if (!mounted) {
-        return;
-      }
       showAppNotice(context, 'Комментарий отправлен на модерацию');
     } on AppFailure catch (error) {
       if (mounted) {

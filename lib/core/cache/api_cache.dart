@@ -36,12 +36,18 @@ class ApiCache<K, V> {
 
   /// Loads from the source on a miss. An invalidated in-flight load may still
   /// finish for its original caller, but it cannot restore a cleared entry.
-  Future<V> getOrLoad(K key, Future<V> Function() load) async {
+  Future<V> getOrLoad(
+    K key,
+    Future<V> Function() load, {
+    bool Function(V value)? shouldCache,
+  }) async {
     final cached = get(key);
     if (cached != null) return cached;
     final generation = _generation;
     final value = await load();
-    if (generation == _generation) set(key, value);
+    if (generation == _generation && (shouldCache?.call(value) ?? true)) {
+      set(key, value);
+    }
     return value;
   }
 

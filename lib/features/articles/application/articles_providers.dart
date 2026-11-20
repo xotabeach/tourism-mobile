@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:tourism_mobile/core/cache/api_cache.dart';
 import 'package:tourism_mobile/core/config/app_config.dart';
+import 'package:tourism_mobile/core/errors/app_failure.dart';
 import 'package:tourism_mobile/core/network/api_client.dart';
 import 'package:tourism_mobile/features/articles/data/api_articles_repository.dart';
 import 'package:tourism_mobile/features/articles/data/mock_articles_repository.dart';
@@ -93,15 +94,57 @@ final homeArticlesProvider = FutureProvider.autoDispose
           .getOrLoad(limit, () => repository.listArticles(limit: limit));
     });
 
+typedef ArticleDetailKey = ({String articleId, ArticleFeedViewer viewer});
+
+final _articleDetailsCacheProvider = Provider<ApiCache<String, Article>>((ref) {
+  ref.watch(homeArticlesViewerProvider);
+  ref.watch(articlesRepositoryProvider);
+  final registry = ref.watch(apiCacheRegistryProvider);
+  final cache = ApiCache<String, Article>(ttl: catalogReadCacheTtl);
+  registry.register(cache);
+  ref.onDispose(() => registry.unregister(cache));
+  return cache;
+});
+
 final articleDetailsProvider = FutureProvider.autoDispose
-    .family<Article, String>((ref, articleId) {
-      return ref.watch(articlesRepositoryProvider).getArticle(articleId);
+    .family<Article, ArticleDetailKey>((ref, key) {
+      // An owner-only article and private reaction flags must never carry
+      // over in the previous AsyncValue when the screen changes accounts.
+      if (ref.watch(homeArticlesViewerProvider) != key.viewer) {
+        throw const NotFoundFailure();
+      }
+      final repository = ref.watch(articlesRepositoryProvider);
+      return ref
+          .watch(_articleDetailsCacheProvider)
+          .getOrLoad(
+            key.articleId,
+            () => repository.getArticle(key.articleId),
+            shouldCache: (article) => article.status == ArticleStatus.published,
+          );
     });
 
 final articleCommentsProvider = FutureProvider.autoDispose
-    .family<ArticleCommentPage, String>((ref, articleId) {
-      return ref.watch(articlesRepositoryProvider).listComments(articleId);
+    .family<ArticleCommentPage, ArticleDetailKey>((ref, key) {
+      if (ref.watch(homeArticlesViewerProvider) != key.viewer) {
+        return const ArticleCommentPage(items: [], total: 0);
+      }
+      return ref.watch(articlesRepositoryProvider).listComments(key.articleId);
     });
+
+/// Evict only this article. Related lists and comments are reloaded if watched.
+void invalidateArticleDetails(
+  ProviderContainer container,
+  ArticleDetailKey key, {
+  bool includeSections = false,
+}) {
+  if (container.read(homeArticlesViewerProvider) != key.viewer) return;
+  container.read(_articleDetailsCacheProvider).invalidate(key.articleId);
+  container.invalidate(articleDetailsProvider(key));
+  if (includeSections) {
+    container.invalidate(articleCommentsProvider(key));
+    container.invalidate(articleRelatedProvider(key));
+  }
+}
 
 /// Saved-for-later articles — the "Статьи" section of the favorites screen.
 final savedArticlesProvider = FutureProvider.autoDispose<ArticleListPage>((
@@ -118,8 +161,11 @@ final savedArticlesProvider = FutureProvider.autoDispose<ArticleListPage>((
 
 /// "Читайте также" — published articles sharing at least one tag.
 final articleRelatedProvider = FutureProvider.autoDispose
-    .family<ArticleListPage, String>((ref, articleId) {
-      return ref.watch(articlesRepositoryProvider).listRelated(articleId);
+    .family<ArticleListPage, ArticleDetailKey>((ref, key) {
+      if (ref.watch(homeArticlesViewerProvider) != key.viewer) {
+        return const ArticleListPage(items: [], total: 0);
+      }
+      return ref.watch(articlesRepositoryProvider).listRelated(key.articleId);
     });
 
 /// Optimistic like overlay, keyed by article id — `null` means "trust the
