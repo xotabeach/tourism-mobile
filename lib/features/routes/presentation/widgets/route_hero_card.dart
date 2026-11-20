@@ -445,10 +445,14 @@ class _RouteCardContentState extends State<_RouteCardContent> {
   @override
   Widget build(BuildContext context) {
     final bolts = route.shownDifficulty;
-    final chipTags = tags.isNotEmpty ? tags : routeTagLabels(route);
+    final compact = variant == RouteCardVariant.list;
+    final chipTags = tags.isNotEmpty
+        ? tags
+        : compact
+        ? routeTagLabels(route).where((label) => label != 'Маршрут')
+        : routeTagLabels(route);
     final badgeLabel = routeBadgeLabel(route.badge);
     final actionOpacity = (1 - visualProgress * 1.35).clamp(0.0, 1.0);
-    final compact = variant == RouteCardVariant.list;
     final radius = BorderRadius.circular(
       compact ? _listCardRadius : AppRadii.card,
     );
@@ -607,6 +611,8 @@ class _RouteCardContentState extends State<_RouteCardContent> {
                                       Text(
                                         route.coauthors.isEmpty
                                             ? authorSubtitle(route)
+                                            : compact
+                                            ? 'Соавторство путешественников'
                                             : 'Маршрут в соавторстве',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
