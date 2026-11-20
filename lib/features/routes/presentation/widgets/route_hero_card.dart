@@ -9,6 +9,7 @@ import 'package:tourism_mobile/core/design/app_expert_style.dart';
 import 'package:tourism_mobile/core/design/app_iconography.dart';
 import 'package:tourism_mobile/core/design/app_motion.dart';
 import 'package:tourism_mobile/core/design/app_radii.dart';
+import 'package:tourism_mobile/core/design/app_shadows.dart';
 import 'package:tourism_mobile/core/design/app_spacing.dart';
 import 'package:tourism_mobile/core/design/app_typography.dart';
 import 'package:tourism_mobile/core/design/components/app_controls.dart';
@@ -27,6 +28,8 @@ import 'package:tourism_mobile/features/routes/presentation/widgets/coauthor_ava
 import 'package:tourism_mobile/routing/app_router.dart';
 
 enum RouteCardVariant { list, deck }
+
+const _listCardRadius = 24.0;
 
 int difficultyBolts(String? difficulty) {
   return switch (difficulty) {
@@ -330,7 +333,9 @@ class RouteHeroCard extends ConsumerWidget {
     }
 
     return AppPressableScale(
-      borderRadius: AppRadii.card,
+      borderRadius: variant == RouteCardVariant.list
+          ? _listCardRadius
+          : AppRadii.card,
       onTap: () => openRouteDetails(context, route.id, summary: route),
       child: card,
     );
@@ -444,6 +449,9 @@ class _RouteCardContentState extends State<_RouteCardContent> {
     final badgeLabel = routeBadgeLabel(route.badge);
     final actionOpacity = (1 - visualProgress * 1.35).clamp(0.0, 1.0);
     final compact = variant == RouteCardVariant.list;
+    final radius = BorderRadius.circular(
+      compact ? _listCardRadius : AppRadii.card,
+    );
     final publiclyAvailable =
         route.publicationStatus == null ||
         (route.publicationStatus == 'published' &&
@@ -451,9 +459,9 @@ class _RouteCardContentState extends State<_RouteCardContent> {
 
     return AppExpertFrame(
       isExpert: authorIsExpert,
-      borderRadius: BorderRadius.circular(AppRadii.card),
+      borderRadius: radius,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadii.card),
+        borderRadius: radius,
         child: SizedBox(
           height: height,
           width: double.infinity,
@@ -461,22 +469,24 @@ class _RouteCardContentState extends State<_RouteCardContent> {
             fit: StackFit.expand,
             children: [
               _cover(),
-              const DecoratedBox(
+              DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0x45000000),
-                      Color(0x00000000),
-                      Color(0xBF000000),
-                    ],
-                    stops: [0, 0.36, 1],
+                    colors: compact
+                        ? const [Color(0x00222222), Color(0xCC222222)]
+                        : const [
+                            Color(0x45000000),
+                            Color(0x00000000),
+                            Color(0xBF000000),
+                          ],
+                    stops: compact ? null : const [0, 0.36, 1],
                   ),
                 ),
               ),
               Padding(
-                padding: EdgeInsets.all(compact ? 14 : 16),
+                padding: EdgeInsets.all(compact ? 12 : 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -499,7 +509,9 @@ class _RouteCardContentState extends State<_RouteCardContent> {
                             behavior: HitTestBehavior.opaque,
                             onTap: onAuthorTap,
                             child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                              crossAxisAlignment: compact
+                                  ? CrossAxisAlignment.center
+                                  : CrossAxisAlignment.start,
                               children: [
                                 if (route.coauthors.isNotEmpty)
                                   CoauthorAvatars(
@@ -520,27 +532,36 @@ class _RouteCardContentState extends State<_RouteCardContent> {
                                     ],
                                   )
                                 else
-                                  Container(
-                                    padding: EdgeInsets.all(
-                                      authorIsExpert ? 2 : 1.5,
+                                  SizedBox.square(
+                                    dimension: compact
+                                        ? 36
+                                        : (authorIsExpert ? 41 : 40),
+                                    child: Container(
+                                      padding: EdgeInsets.all(
+                                        authorIsExpert
+                                            ? 2
+                                            : (compact ? 1 : 1.5),
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: authorIsExpert
+                                            ? null
+                                            : Colors.white.withValues(
+                                                alpha: 0.9,
+                                              ),
+                                        gradient: authorIsExpert
+                                            ? AppExpertStyle.gradient
+                                            : null,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child:
+                                          widget.authorPortrait ??
+                                          CircleAvatar(
+                                            radius: 18.5,
+                                            backgroundImage: authorAvatar,
+                                          ),
                                     ),
-                                    decoration: BoxDecoration(
-                                      color: authorIsExpert
-                                          ? null
-                                          : Colors.white.withValues(alpha: 0.9),
-                                      gradient: authorIsExpert
-                                          ? AppExpertStyle.gradient
-                                          : null,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child:
-                                        widget.authorPortrait ??
-                                        CircleAvatar(
-                                          radius: 18.5,
-                                          backgroundImage: authorAvatar,
-                                        ),
                                   ),
-                                const SizedBox(width: 10),
+                                SizedBox(width: compact ? 8 : 10),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment:
@@ -565,9 +586,14 @@ class _RouteCardContentState extends State<_RouteCardContent> {
                                               overflow: TextOverflow.ellipsis,
                                               style: AppTypography.chip
                                                   .copyWith(
-                                                    fontSize: 15,
+                                                    fontSize: compact ? 13 : 15,
                                                     color: Colors.white,
-                                                    fontWeight: FontWeight.w600,
+                                                    fontWeight: compact
+                                                        ? FontWeight.w400
+                                                        : FontWeight.w600,
+                                                    letterSpacing: compact
+                                                        ? 0.5
+                                                        : 0,
                                                   ),
                                             ),
                                           ),
@@ -586,7 +612,11 @@ class _RouteCardContentState extends State<_RouteCardContent> {
                                         overflow: TextOverflow.ellipsis,
                                         style: AppTypography.routeMetadata
                                             .copyWith(
-                                              fontSize: 12,
+                                              fontSize: compact ? 10 : 12,
+                                              fontWeight: compact
+                                                  ? FontWeight.w300
+                                                  : FontWeight.w400,
+                                              letterSpacing: compact ? 0.18 : 0,
                                               color: Colors.white.withValues(
                                                 alpha: 0.8,
                                               ),
@@ -612,12 +642,15 @@ class _RouteCardContentState extends State<_RouteCardContent> {
                             opacity: actionOpacity,
                             child: _FavoriteButton(
                               routeId: route.id,
+                              compact: compact,
                               onToggle: onFavoriteToggle,
                             ),
                           ),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.sm),
+                    SizedBox(
+                      height: compact && publiclyAvailable ? 1 : AppSpacing.sm,
+                    ),
                     if (height >= 260)
                       AppFilteredOpacity(
                         opacity: actionOpacity,
@@ -626,7 +659,7 @@ class _RouteCardContentState extends State<_RouteCardContent> {
                           runSpacing: 6,
                           children: [
                             for (final tag in chipTags.take(3))
-                              _RouteTag(label: tag),
+                              _RouteTag(label: tag, compact: compact),
                           ],
                         ),
                       ),
@@ -644,17 +677,24 @@ class _RouteCardContentState extends State<_RouteCardContent> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     if (route.ratingAverage != null) ...[
-                                      _RatingPill(route: route),
+                                      _RatingPill(
+                                        route: route,
+                                        compact: compact,
+                                      ),
                                       if (badgeLabel != null)
-                                        const SizedBox(width: 6),
+                                        SizedBox(width: compact ? 8 : 6),
                                     ],
                                     if (badgeLabel != null)
                                       Flexible(
-                                        child: CatalogBadge(label: badgeLabel),
+                                        child: compact
+                                            ? CatalogBadge.onPhoto(
+                                                label: badgeLabel,
+                                              )
+                                            : CatalogBadge(label: badgeLabel),
                                       ),
                                   ],
                                 ),
-                                const SizedBox(height: AppSpacing.xs),
+                                SizedBox(height: compact ? 9 : AppSpacing.xs),
                               ],
                               Text(
                                 route.name,
@@ -662,11 +702,15 @@ class _RouteCardContentState extends State<_RouteCardContent> {
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTypography.routeTitle.copyWith(
                                   color: Colors.white,
-                                  fontSize: compact ? 22 : 24,
+                                  fontSize: compact ? 20.25 : 24,
+                                  fontWeight: compact
+                                      ? FontWeight.w400
+                                      : FontWeight.w600,
+                                  letterSpacing: compact ? 0.85 : 0,
                                 ),
                               ),
-                              const SizedBox(height: 6),
-                              _RouteMetadata(route: route),
+                              SizedBox(height: compact ? 7 : 6),
+                              _RouteMetadata(route: route, compact: compact),
                               if (!compact) ...[
                                 const SizedBox(height: AppSpacing.xs),
                                 _DifficultyRow(
@@ -680,18 +724,30 @@ class _RouteCardContentState extends State<_RouteCardContent> {
                         const SizedBox(width: AppSpacing.sm),
                         AppFilteredOpacity(
                           opacity: actionOpacity,
-                          child: AppGlassCircle(
-                            dimension: compact ? 50 : 56,
-                            blur: 12,
-                            fillColor: Colors.white.withValues(alpha: 0.3),
-                            borderColor: Colors.white.withValues(alpha: 0.34),
-                            contentColor: Colors.white,
-                            child: AppAssetIcon(
-                              AppIconography.arrow,
-                              color: Colors.white,
-                              size: compact ? 26 : 28,
-                            ),
-                          ),
+                          child: compact
+                              ? const _PhotoCircle(
+                                  dimension: 48,
+                                  fill: Color(0xBD6D6A65),
+                                  child: AppAssetIcon(
+                                    AppIconography.arrow,
+                                    size: 26,
+                                  ),
+                                )
+                              : AppGlassCircle(
+                                  dimension: 56,
+                                  blur: 12,
+                                  fillColor: Colors.white.withValues(
+                                    alpha: 0.3,
+                                  ),
+                                  borderColor: Colors.white.withValues(
+                                    alpha: 0.34,
+                                  ),
+                                  contentColor: Colors.white,
+                                  child: const AppAssetIcon(
+                                    AppIconography.arrow,
+                                    size: 28,
+                                  ),
+                                ),
                         ),
                       ],
                     ),
@@ -801,25 +857,66 @@ class _RecommendationReason extends StatelessWidget {
   }
 }
 
+class _PhotoCircle extends StatelessWidget {
+  const _PhotoCircle({
+    required this.dimension,
+    required this.fill,
+    required this.child,
+  });
+
+  final double dimension;
+  final Color fill;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: dimension,
+    child: AppGlassSurface(
+      borderRadius: AppRadii.circle,
+      blur: 12,
+      plain: true,
+      fillColor: fill,
+      borderColor: const Color(0x66ffffff),
+      borderWidth: 0.75,
+      showInnerHighlight: false,
+      boxShadow: const [],
+      child: Center(child: child),
+    ),
+  );
+}
+
 class _RouteTag extends StatelessWidget {
-  const _RouteTag({required this.label});
+  const _RouteTag({required this.label, required this.compact});
 
   final String label;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    return AppGlassPill(
+    return AppGlassSurface(
+      borderRadius: AppRadii.capsule,
       blur: 8,
-      fillColor: Colors.black.withValues(alpha: 0.38),
-      borderColor: Colors.white.withValues(alpha: 0.14),
-      contentColor: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
-      child: Text(
-        label,
-        style: AppTypography.routeMetadata.copyWith(
-          fontSize: 14,
-          color: Colors.white,
-          fontWeight: FontWeight.w500,
+      fillColor: compact
+          ? const Color(0xBD4F5356)
+          : Colors.black.withValues(alpha: 0.38),
+      borderColor: Colors.white.withValues(alpha: compact ? 0.40 : 0.14),
+      borderWidth: compact ? 0.75 : 1,
+      showInnerHighlight: !compact,
+      boxShadow: compact ? const [] : AppShadows.glass,
+      contentColor: compact ? null : Colors.white,
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 12.5 : 13,
+          vertical: 6,
+        ),
+        child: Text(
+          label,
+          style: AppTypography.routeMetadata.copyWith(
+            fontSize: compact ? 12 : 14,
+            letterSpacing: compact ? 0.38 : 0,
+            color: Colors.white,
+            fontWeight: compact ? FontWeight.w300 : FontWeight.w500,
+          ),
         ),
       ),
     );
@@ -827,30 +924,43 @@ class _RouteTag extends StatelessWidget {
 }
 
 class _RatingPill extends StatelessWidget {
-  const _RatingPill({required this.route});
+  const _RatingPill({required this.route, required this.compact});
 
   final RouteSummary route;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.46),
+        color: compact
+            ? const Color(0xCC242322)
+            : Colors.black.withValues(alpha: 0.46),
+        border: compact
+            ? Border.all(
+                color: Colors.white.withValues(alpha: 0.28),
+                width: 0.75,
+              )
+            : null,
         borderRadius: BorderRadius.circular(AppRadii.capsule),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 8, vertical: 4),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.star_rounded, color: AppColors.rating, size: 17),
+            Icon(
+              Icons.star_rounded,
+              color: AppColors.rating,
+              size: compact ? 14 : 17,
+            ),
             const SizedBox(width: 4),
             Text(
               formatRatingAverage(route.ratingAverage),
               style: AppTypography.routeMetadata.copyWith(
-                fontSize: 14,
+                fontSize: compact ? 12 : 14,
                 color: Colors.white,
-                fontWeight: FontWeight.w600,
+                fontWeight: compact ? FontWeight.w500 : FontWeight.w600,
               ),
             ),
           ],
@@ -861,12 +971,34 @@ class _RatingPill extends StatelessWidget {
 }
 
 class _RouteMetadata extends StatelessWidget {
-  const _RouteMetadata({required this.route});
+  const _RouteMetadata({required this.route, required this.compact});
 
   final RouteSummary route;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    if (compact) {
+      final color = Colors.white.withValues(alpha: 0.56);
+      final style = AppTypography.routeMetadata.copyWith(
+        color: color,
+        fontSize: 13.25,
+        fontWeight: FontWeight.w300,
+        letterSpacing: 0.25,
+      );
+      return Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          AppAssetIcon(AppIconography.chatCardLocality, size: 16, color: color),
+          Text(routeLocality(route), style: style),
+          Container(width: 1, height: 16, color: color),
+          AppAssetIcon(AppIconography.chatCardDistance, size: 16, color: color),
+          Text(formatDistanceKm(route.distanceMeters), style: style),
+        ],
+      );
+    }
     final style = AppTypography.routeMetadata.copyWith(
       fontSize: 14,
       color: Colors.white.withValues(alpha: 0.82),
@@ -949,7 +1081,13 @@ class _EditRouteButton extends StatelessWidget {
 }
 
 class _FavoriteButton extends ConsumerStatefulWidget {
-  const _FavoriteButton({required this.routeId, this.onToggle});
+  const _FavoriteButton({
+    required this.routeId,
+    required this.compact,
+    this.onToggle,
+  });
+
+  final bool compact;
 
   final String routeId;
   final Future<void> Function()? onToggle;
@@ -1005,23 +1143,41 @@ class _FavoriteButtonState extends ConsumerState<_FavoriteButton>
         (state) => state.routeIds.contains(widget.routeId),
       ),
     );
+    final label = selected ? 'Удалить из избранного' : 'Добавить в избранное';
+    final icon = ScaleTransition(
+      scale: _scale,
+      child: AppFavoriteIcon(
+        selected: selected,
+        size: widget.compact ? 21 : 22,
+      ),
+    );
     return Semantics(
       key: ValueKey('favorite-toggle-${widget.routeId}'),
       toggled: selected,
-      child: AppGlassIconButton(
-        semanticLabel: selected
-            ? 'Удалить из избранного'
-            : 'Добавить в избранное',
-        onPressed: _toggle,
-        iconWidget: ScaleTransition(
-          scale: _scale,
-          child: AppFavoriteIcon(selected: selected, size: 22),
-        ),
-        dimension: 44,
-        foregroundColor: Colors.white,
-        fillColor: Colors.black.withValues(alpha: 0.42),
-        borderColor: Colors.white.withValues(alpha: 0.16),
-      ),
+      child: widget.compact
+          ? SizedBox.square(
+              dimension: 44,
+              child: IconButton(
+                tooltip: label,
+                onPressed: _toggle,
+                alignment: Alignment.topRight,
+                padding: EdgeInsets.zero,
+                icon: _PhotoCircle(
+                  dimension: 36,
+                  fill: const Color(0xC0646566),
+                  child: icon,
+                ),
+              ),
+            )
+          : AppGlassIconButton(
+              semanticLabel: label,
+              onPressed: _toggle,
+              iconWidget: icon,
+              dimension: 44,
+              foregroundColor: Colors.white,
+              fillColor: Colors.black.withValues(alpha: 0.42),
+              borderColor: Colors.white.withValues(alpha: 0.16),
+            ),
     );
   }
 }
