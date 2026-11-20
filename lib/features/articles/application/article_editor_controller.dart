@@ -228,7 +228,7 @@ final articleEditorControllerProvider = StateNotifierProvider.autoDispose
         articleId: articleId,
         onSaved: () {
           if (container.read(homeArticlesViewerProvider) != viewer) return;
-          ref.invalidate(myArticlesProvider);
+          container.invalidate(myArticlesProvider);
           if (articleId != null) {
             invalidateArticleDetails(container, (
               articleId: articleId,
@@ -471,6 +471,7 @@ class ArticleEditorController extends StateNotifier<ArticleEditorState> {
               tags: state.tags.toList(),
               blocks: [for (final block in state.blocks) block.toDraft()],
             );
+      onSaved?.call();
       if (!mounted) return;
       _adoptServerIds(saved);
       state = state.copyWith(
@@ -480,7 +481,6 @@ class ArticleEditorController extends StateNotifier<ArticleEditorState> {
         savedAt: DateTime.now(),
       );
       await _uploadPendingImages();
-      if (mounted) onSaved?.call();
     } on AppFailure catch (error) {
       if (!mounted) return;
       state = state.copyWith(
@@ -541,7 +541,6 @@ class ArticleEditorController extends StateNotifier<ArticleEditorState> {
       return;
     }
     await _uploadOne(localId, serverId, path);
-    if (mounted) onSaved?.call();
   }
 
   Future<void> _uploadOne(String localId, String serverId, String path) async {
@@ -560,6 +559,7 @@ class ArticleEditorController extends StateNotifier<ArticleEditorState> {
         serverId,
         path,
       );
+      onSaved?.call();
       if (!mounted) return;
       _updateBlock(
         localId,

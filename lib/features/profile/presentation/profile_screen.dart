@@ -142,7 +142,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       return asyncProfile.when(
         skipLoadingOnReload: false,
         skipLoadingOnRefresh: true,
-        skipError: true,
+        skipError: false,
         data: (profile) => _buildBody(
           profile: profile,
           topInset: MediaQuery.paddingOf(context).top,
