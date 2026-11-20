@@ -81,7 +81,7 @@ final profileProvider = Provider<ProfileSnapshot>((ref) {
         ? session.displayName!.trim()
         : '',
     rank: _unknownRank,
-    coverImageAsset: AppImages.welcomeSunset,
+    coverImageAsset: AppImages.defaultProfileCover,
     avatarImageUrl: resolvedOrLocal(session.avatarUrl),
     coverImageUrl: resolvedOrLocal(session.coverUrl),
     achievementPages: const [],
@@ -98,7 +98,7 @@ final profileSubscriptionsProvider = FutureProvider<List<PublicUserProfile>>((
       PublicUserProfile(
         id: 'mock-user',
         displayName: 'Никита Можаров',
-        coverUrl: AppImages.welcomeSunset,
+        coverUrl: AppImages.defaultProfileCover,
         travelPoints: 12500,
         rankSlug: 'advanced_hiker',
         rankTitle: 'Продвинутый пешеход',
@@ -137,7 +137,7 @@ const _mockLeaderboard = [
   PublicUserProfile(
     id: 'mock-user',
     displayName: 'Никита Можаров',
-    coverUrl: AppImages.welcomeSunset,
+    coverUrl: AppImages.defaultProfileCover,
     travelPoints: 12500,
     rankSlug: 'advanced_hiker',
     rankTitle: 'Продвинутый пешеход',
@@ -235,7 +235,7 @@ final publicProfileProvider = FutureProvider.family<ProfileSnapshot, String>((
     return ProfileSnapshot(
       displayName: userId == 'mock-maria' ? 'Мария Крымская' : 'Путешественник',
       rank: MockProfile.rank,
-      coverImageAsset: AppImages.welcomeSunset,
+      coverImageAsset: AppImages.defaultProfileCover,
       achievementPages: MockProfile.achievementPages,
       publishedRoutes: routes.items
           .where((route) => route.ownerUserId == userId)
@@ -315,7 +315,7 @@ final publicProfileProvider = FutureProvider.family<ProfileSnapshot, String>((
     return ProfileSnapshot(
       displayName: bundle.user.displayName,
       rank: rank,
-      coverImageAsset: AppImages.welcomeSunset,
+      coverImageAsset: AppImages.defaultProfileCover,
       avatarImageUrl: resolve(bundle.user.avatarUrl),
       coverImageUrl: resolve(bundle.user.coverUrl),
       beanKind: bundle.user.beanKind,
