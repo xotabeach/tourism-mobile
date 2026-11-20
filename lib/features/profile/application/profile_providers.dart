@@ -252,23 +252,26 @@ final publicProfileProvider = FutureProvider.family<ProfileSnapshot, String>((
   }
 
   final own = isOwn ? ref.watch(profileProvider) : null;
+  final offlineCache = isOwn ? ref.watch(offlineOwnRoutesCacheProvider) : null;
+  final profiles = ref.watch(publicProfileRepositoryProvider);
+  final routesRepo = isOwn ? ref.watch(routesRepositoryProvider) : null;
+  var active = true;
+  ref.onDispose(() => active = false);
+  final achievementsProvider = userAchievementsProvider(userId);
   try {
-    final bundle = await ref
-        .watch(publicProfileRepositoryProvider)
-        .fetch(userId);
-    final achievements = await ref.watch(
-      userAchievementsProvider(userId).future,
-    );
+    final bundle = await profiles.fetch(userId);
+    if (!active) throw const NotFoundFailure();
+    final achievements = await ref.watch(achievementsProvider.future);
     String? resolve(String? raw) => AppImages.resolveMediaUrl(config, raw);
     final rank = _rankFromUser(bundle.user);
     final achievementPages = pageUnlockedAchievements(achievements);
 
     if (isOwn) {
       final ownSnapshot = own!;
-      final ownRoutes = await ref
-          .watch(routesRepositoryProvider)
-          .listMyRoutes();
-      unawaited(ref.read(offlineOwnRoutesCacheProvider).save(ownRoutes.items));
+      if (!active) throw const NotFoundFailure();
+      final ownRoutes = await routesRepo!.listMyRoutes();
+      if (!active) throw const NotFoundFailure();
+      unawaited(offlineCache!.save(userId, ownRoutes.items));
       // Своё фото берём с сервера, а не из сессии. Сессия знает только то,
       // что загрузили на этом устройстве: после переустановки или входа с
       // другого телефона там пусто, и профиль показывал моковую заглушку
@@ -344,8 +347,9 @@ final publicProfileProvider = FutureProvider.family<ProfileSnapshot, String>((
     if (own == null) {
       rethrow;
     }
-    final cachedRoutes =
-        await ref.read(offlineOwnRoutesCacheProvider).read() ?? const [];
+    if (!active) throw const NotFoundFailure();
+    final cachedRoutes = await offlineCache!.read(userId) ?? const [];
+    if (!active) throw const NotFoundFailure();
     return ProfileSnapshot(
       displayName: own.displayName,
       rank: const ProfileRank(

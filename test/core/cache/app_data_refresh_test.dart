@@ -220,6 +220,33 @@ void main() {
       expect(oldLike.mounted, isFalse);
     });
 
+    test('my routes refresh reloads its saved articles section', () async {
+      var calls = 0;
+      final container = ProviderContainer(
+        overrides: [
+          ...testSessionOverrides(onboardingCompleted: true),
+          savedArticlesProvider.overrideWith((ref) async {
+            calls++;
+            return ArticleListPage(items: const [], total: calls);
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      final subscription = container.listen(
+        savedArticlesProvider.future,
+        (_, _) {},
+      );
+      addTearDown(subscription.close);
+      expect((await subscription.read()).total, 1);
+
+      await refreshAppDataInContainer(
+        container,
+        scope: AppDataRefreshScope.myRoutes,
+      );
+
+      expect((await subscription.read()).total, 2);
+    });
+
     test('home and myRoutes scopes refetch places', () async {
       final repo = _CountingPlacesRepository();
       final container = ProviderContainer(

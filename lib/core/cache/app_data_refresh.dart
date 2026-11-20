@@ -9,6 +9,7 @@ import 'package:tourism_mobile/features/onboarding/application/session_provider.
 import 'package:tourism_mobile/features/places/application/places_providers.dart';
 import 'package:tourism_mobile/features/profile/application/profile_providers.dart';
 import 'package:tourism_mobile/features/route_execution/application/home_active_run.dart';
+import 'package:tourism_mobile/features/route_execution/application/route_execution_providers.dart';
 import 'package:tourism_mobile/features/routes/application/route_reviews_providers.dart';
 import 'package:tourism_mobile/features/routes/application/routes_providers.dart';
 import 'package:tourism_mobile/features/settings/application/notifications_inbox_provider.dart';
@@ -131,6 +132,9 @@ void _invalidateScope(
       container.invalidate(routesListProvider);
       container.invalidate(placesListProvider);
       container.invalidate(profileSubscriptionsProvider);
+      container.invalidate(routeExecutionHistoryProvider);
+      container.invalidate(savedArticlesProvider);
+      container.invalidate(myCompanionGroupsProvider);
     case AppDataRefreshScope.profile:
       invalidateProfile();
       container.invalidate(myRouteReviewsProvider);
@@ -149,6 +153,8 @@ void _invalidateScope(
       container.invalidate(topTravelersProvider);
       container.invalidate(travelersLeaderboardProvider);
       container.invalidate(profileSubscriptionsProvider);
+      container.invalidate(routeExecutionHistoryProvider);
+      container.invalidate(savedArticlesProvider);
       container.invalidate(myRouteReviewsProvider);
       invalidateProfile();
       container.invalidate(notificationsInboxProvider);
@@ -177,6 +183,9 @@ Future<void> _awaitPrimary(
         container.refresh(routesListProvider.future),
         container.refresh(placesListProvider.future),
         container.refresh(profileSubscriptionsProvider.future),
+        _awaitSecondary(container, routeExecutionHistoryProvider.future),
+        _awaitSecondary(container, savedArticlesProvider.future),
+        _awaitSecondary(container, myCompanionGroupsProvider.future),
       ]);
     case AppDataRefreshScope.profile:
       if (userId != null && userId.isNotEmpty) {
@@ -196,6 +205,20 @@ Future<void> _awaitPrimary(
         jobs.add(container.refresh(publicProfileProvider(userId).future));
       }
       await Future.wait(jobs);
+  }
+}
+
+Future<void> _awaitSecondary<T>(
+  ProviderContainer container,
+  ProviderListenable<Future<T>> provider,
+) async {
+  final subscription = container.listen(provider, (_, _) {});
+  try {
+    await subscription.read();
+  } on Object {
+    // Each section shows its own error.
+  } finally {
+    subscription.close();
   }
 }
 
