@@ -133,6 +133,7 @@ class SettingsScaffold extends StatelessWidget {
   const SettingsScaffold({
     super.key,
     this.title,
+    this.titleStyle,
     this.subtitle,
     required this.children,
     this.showSave = false,
@@ -146,6 +147,7 @@ class SettingsScaffold extends StatelessWidget {
   });
 
   final String? title;
+  final TextStyle? titleStyle;
 
   /// List screens in the newer design («Истории чатов с ИИ (5)», «Подписчики
   /// Никиты (29)») put a short title in the top bar instead of the brand and
@@ -204,7 +206,7 @@ class SettingsScaffold extends StatelessWidget {
                     ),
                     Text(
                       title!,
-                      style: AppTypography.settingsSectionTitle,
+                      style: titleStyle ?? AppTypography.settingsSectionTitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
