@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tourism_mobile/core/design/app_iconography.dart';
 import 'package:tourism_mobile/features/route_publish/application/route_draft_providers.dart';
 import 'package:tourism_mobile/features/route_publish/data/route_coauthors_repository.dart';
 import 'package:tourism_mobile/features/route_publish/presentation/route_coauthors_section.dart';
@@ -84,6 +85,17 @@ void main() {
     expect(find.text('Никита и Андрей'), findsOneWidget);
     expect(find.text('Маршрут в соавторстве'), findsOneWidget);
     expect(find.byType(CoauthorAvatars), findsOneWidget);
+    for (final asset in [
+      AppIconography.chatCardLocality,
+      AppIconography.chatCardDistance,
+    ]) {
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is AppAssetIcon && widget.asset == asset,
+        ),
+        findsOneWidget,
+      );
+    }
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
