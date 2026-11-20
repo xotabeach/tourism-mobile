@@ -30,8 +30,8 @@ abstract final class _InboxType {
     letterSpacing: 0.2,
   );
   static final body = AppTypography.settingsRowSubtitle.copyWith(
-    fontSize: 12.5,
-    letterSpacing: 0.1,
+    fontSize: 12,
+    letterSpacing: 0,
   );
 }
 
@@ -260,6 +260,7 @@ class _InboxTile extends StatelessWidget {
                       initial.toUpperCase(),
                       style: AppTypography.settingsRowTitle.copyWith(
                         fontSize: 14,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -712,7 +713,7 @@ class _PendingDeleteTileState extends State<_PendingDeleteTile> {
           ),
           IconButton(
             tooltip: 'Не удалять',
-            constraints: const BoxConstraints.tightFor(width: 56, height: 56),
+            constraints: const BoxConstraints.tightFor(width: 48, height: 56),
             onPressed: widget.onUndo,
             icon: const _InboxCross(color: _PendingDeleteTile.red),
           ),
