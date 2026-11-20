@@ -36,6 +36,7 @@ abstract final class AppImages {
   }
 
   static const welcomeSunset = 'assets/images/welcome-sunset.jpg';
+  static const defaultProfileCover = 'assets/images/profile-fiolent-day.webp';
   static const coastPineTwilight = 'assets/images/coast-pine-twilight.jpg';
   static const capeFiolentFog = 'assets/images/cape-fiolent-fog.jpg';
   static const coastalBayHills = 'assets/images/coastal-bay-hills.jpg';

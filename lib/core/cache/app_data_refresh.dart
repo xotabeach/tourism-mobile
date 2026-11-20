@@ -9,6 +9,7 @@ import 'package:tourism_mobile/features/onboarding/application/session_provider.
 import 'package:tourism_mobile/features/places/application/places_providers.dart';
 import 'package:tourism_mobile/features/profile/application/profile_providers.dart';
 import 'package:tourism_mobile/features/route_execution/application/home_active_run.dart';
+import 'package:tourism_mobile/features/route_execution/application/route_execution_providers.dart';
 import 'package:tourism_mobile/features/routes/application/route_reviews_providers.dart';
 import 'package:tourism_mobile/features/routes/application/routes_providers.dart';
 import 'package:tourism_mobile/features/settings/application/notifications_inbox_provider.dart';
@@ -131,6 +132,9 @@ void _invalidateScope(
       container.invalidate(routesListProvider);
       container.invalidate(placesListProvider);
       container.invalidate(profileSubscriptionsProvider);
+      container.invalidate(routeExecutionHistoryProvider);
+      container.invalidate(savedArticlesProvider);
+      container.invalidate(myCompanionGroupsProvider);
     case AppDataRefreshScope.profile:
       invalidateProfile();
       container.invalidate(myRouteReviewsProvider);
@@ -143,11 +147,14 @@ void _invalidateScope(
       container.invalidate(myCompanionGroupsProvider);
       container.invalidate(homeRoutesProvider);
       container.invalidate(homePlacesProvider);
+      container.invalidate(homeArticlesProvider);
       container.invalidate(routesListProvider);
       container.invalidate(placesListProvider);
       container.invalidate(topTravelersProvider);
       container.invalidate(travelersLeaderboardProvider);
       container.invalidate(profileSubscriptionsProvider);
+      container.invalidate(routeExecutionHistoryProvider);
+      container.invalidate(savedArticlesProvider);
       container.invalidate(myRouteReviewsProvider);
       invalidateProfile();
       container.invalidate(notificationsInboxProvider);
@@ -167,6 +174,7 @@ Future<void> _awaitPrimary(
       await Future.wait([
         container.refresh(homeRoutesProvider.future),
         container.refresh(homePlacesProvider.future),
+        _refreshHomeArticles(container),
       ]);
     case AppDataRefreshScope.routesCatalog:
       await container.refresh(routesListProvider.future);
@@ -175,6 +183,9 @@ Future<void> _awaitPrimary(
         container.refresh(routesListProvider.future),
         container.refresh(placesListProvider.future),
         container.refresh(profileSubscriptionsProvider.future),
+        _awaitSecondary(container, routeExecutionHistoryProvider.future),
+        _awaitSecondary(container, savedArticlesProvider.future),
+        _awaitSecondary(container, myCompanionGroupsProvider.future),
       ]);
     case AppDataRefreshScope.profile:
       if (userId != null && userId.isNotEmpty) {
@@ -186,6 +197,7 @@ Future<void> _awaitPrimary(
       final jobs = <Future<Object?>>[
         container.refresh(homeRoutesProvider.future),
         container.refresh(homePlacesProvider.future),
+        _refreshHomeArticles(container),
         container.refresh(routesListProvider.future),
         container.refresh(placesListProvider.future),
       ];
@@ -193,6 +205,35 @@ Future<void> _awaitPrimary(
         jobs.add(container.refresh(publicProfileProvider(userId).future));
       }
       await Future.wait(jobs);
+  }
+}
+
+Future<void> _awaitSecondary<T>(
+  ProviderContainer container,
+  ProviderListenable<Future<T>> provider,
+) async {
+  final subscription = container.listen(provider, (_, _) {});
+  try {
+    await subscription.read();
+  } on Object {
+    // Each section shows its own error.
+  } finally {
+    subscription.close();
+  }
+}
+
+Future<void> _refreshHomeArticles(ProviderContainer container) async {
+  final viewer = container.read(homeArticlesViewerProvider);
+  final subscription = container.listen(
+    homeArticlesProvider(viewer).future,
+    (_, _) {},
+  );
+  try {
+    await subscription.read();
+  } on Object {
+    // The article section handles its own errors.
+  } finally {
+    subscription.close();
   }
 }
 

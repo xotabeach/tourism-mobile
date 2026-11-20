@@ -10,6 +10,7 @@ import 'package:tourism_mobile/features/articles/domain/article.dart';
 import 'package:tourism_mobile/features/articles/domain/articles_repository.dart';
 import 'package:tourism_mobile/features/articles/presentation/article_details_screen.dart';
 import 'package:tourism_mobile/features/articles/presentation/widgets/tag_chip_picker.dart';
+import 'package:tourism_mobile/features/onboarding/application/session_provider.dart';
 
 import '../../support/test_overrides.dart';
 
@@ -21,15 +22,23 @@ class _FakeArticlesRepository implements ArticlesRepository {
     this.comments = const [],
     this.related = const [],
     this.onSetLike,
+    this.onGetArticle,
   });
 
   final Article article;
   final List<ArticleComment> comments;
   final List<ArticleSummary> related;
   final Future<ArticleLikeStatus> Function({required bool liked})? onSetLike;
+  final Future<Article> Function()? onGetArticle;
+  var articleReads = 0;
+  var commentReads = 0;
+  var relatedReads = 0;
 
   @override
-  Future<Article> getArticle(String id) async => article;
+  Future<Article> getArticle(String id) async {
+    articleReads++;
+    return onGetArticle == null ? article : await onGetArticle!();
+  }
 
   @override
   Future<ArticleCommentPage> listComments(
@@ -37,6 +46,7 @@ class _FakeArticlesRepository implements ArticlesRepository {
     int limit = 50,
     int offset = 0,
   }) async {
+    commentReads++;
     return ArticleCommentPage(items: comments, total: comments.length);
   }
 
@@ -45,6 +55,7 @@ class _FakeArticlesRepository implements ArticlesRepository {
 
   @override
   Future<ArticleListPage> listRelated(String articleId) async {
+    relatedReads++;
     return ArticleListPage(items: related, total: related.length);
   }
 
@@ -71,10 +82,11 @@ Article _articleWith({
   bool likedByMe = false,
   int viewCount = 0,
   int readingTimeMinutes = 1,
+  String title = 'Тестовая статья',
 }) {
   return Article(
     id: 'article-1',
-    title: 'Тестовая статья',
+    title: title,
     status: status,
     authorUserId: authorUserId,
     authorDisplayName: 'Автор',
@@ -116,6 +128,132 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('pull refresh reloads a short article and both live sections', (
+    tester,
+  ) async {
+    var current = _articleWith(title: 'Первая редакция');
+    final repository = _FakeArticlesRepository(
+      article: current,
+      onGetArticle: () async => current,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...testSessionOverrides(onboardingCompleted: true),
+          articlesRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: MaterialApp(home: ArticleDetailsScreen(articleId: current.id)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Первая редакция'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ArticleDetailsScreen)),
+    );
+    container.read(articleLikeOverlayProvider(current.id).notifier).state =
+        const ArticleLikeStatus(likeCount: 10, likedByMe: true);
+    expect(repository.articleReads, 1);
+    expect(repository.commentReads, 1);
+    expect(repository.relatedReads, 1);
+
+    current = _articleWith(title: 'Новая редакция', likeCount: 23);
+    await tester.drag(find.byType(ListView).first, const Offset(0, 380));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Новая редакция'), findsOneWidget);
+    expect(find.text('23'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+    expect(repository.articleReads, 2);
+    expect(repository.commentReads, 2);
+    expect(repository.relatedReads, 2);
+  });
+
+  test(
+    'published detail is cached across opens, private drafts are not',
+    () async {
+      var current = _articleWith(title: 'Первая редакция');
+      final repository = _FakeArticlesRepository(
+        article: current,
+        onGetArticle: () async => current,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          ...testSessionOverrides(onboardingCompleted: true),
+          articlesRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      addTearDown(container.dispose);
+      final viewer = container.read(homeArticlesViewerProvider);
+      final key = (articleId: current.id, viewer: viewer);
+      final provider = articleDetailsProvider(key);
+      Future<Article> open() async {
+        final subscription = container.listen(provider.future, (_, _) {});
+        try {
+          return await subscription.read();
+        } finally {
+          subscription.close();
+          await container.pump();
+        }
+      }
+
+      expect((await open()).title, 'Первая редакция');
+      current = _articleWith(title: 'Новая редакция');
+      expect((await open()).title, 'Первая редакция');
+      expect(repository.articleReads, 1);
+      invalidateArticleDetails(container, key);
+      expect((await open()).title, 'Новая редакция');
+      expect(repository.articleReads, 2);
+
+      current = _articleWith(status: ArticleStatus.draft);
+      invalidateArticleDetails(container, key);
+      expect((await open()).status, ArticleStatus.draft);
+      expect((await open()).status, ArticleStatus.draft);
+      expect(repository.articleReads, 4);
+    },
+  );
+
+  testWidgets('sign-out removes an open private article before guest load', (
+    tester,
+  ) async {
+    final private = _articleWith(
+      status: ArticleStatus.draft,
+      title: 'Закрытый черновик',
+      authorUserId: _ownerId,
+    );
+    final guestResponse = Completer<Article>();
+    var signedOut = false;
+    final repository = _FakeArticlesRepository(
+      article: private,
+      onGetArticle: () async =>
+          signedOut ? await guestResponse.future : private,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...testSessionOverrides(onboardingCompleted: true),
+          articlesRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: MaterialApp(home: ArticleDetailsScreen(articleId: private.id)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Закрытый черновик'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ArticleDetailsScreen)),
+    );
+
+    signedOut = true;
+    await container.read(sessionProvider.notifier).clearSession();
+    await tester.pump();
+    expect(find.text('Закрытый черновик'), findsNothing);
+    expect(repository.articleReads, 2);
+
+    guestResponse.completeError(const NotFoundFailure());
+    await tester.pumpAndSettle();
+    expect(find.text('Не удалось загрузить статью'), findsOneWidget);
+    expect(find.text('Закрытый черновик'), findsNothing);
+  });
+
   _designPassTests();
   group('ArticleDetailsScreen blocks', () {
     testWidgets('renders blocks in position order, not list order', (

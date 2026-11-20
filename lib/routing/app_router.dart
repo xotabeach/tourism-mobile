@@ -122,6 +122,8 @@ abstract final class AppRouteNames {
   static const welcome = 'welcome';
   static const authIdentity = 'auth-identity';
   static const authOtp = 'auth-otp';
+  static const privacyPolicy = 'privacy-policy';
+  static const personalDataConsent = 'personal-data-consent';
   static const home = 'home';
   static const places = 'places';
   static const placeDetails = 'place-details';
@@ -198,8 +200,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           loc == WelcomeScreen.routePath ||
           loc == AuthIdentityScreen.routePath ||
           loc == AuthOtpScreen.routePath;
+      final onPublicLegal =
+          loc == '/privacy-policy' || loc == '/personal-data-consent';
 
-      if (!completed && !onOnboarding) {
+      if (!completed && !onOnboarding && !onPublicLegal) {
         return WelcomeScreen.routePath;
       }
       if (completed && onOnboarding) {
@@ -232,6 +236,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => CupertinoPage<void>(
           key: state.pageKey,
           child: const AuthOtpScreen(),
+        ),
+      ),
+      GoRoute(
+        name: AppRouteNames.privacyPolicy,
+        path: '/privacy-policy',
+        pageBuilder: (context, state) => _appTransitionPage(
+          state,
+          const SettingsLegalDocumentScreen(
+            documentId: 'privacy',
+            fallbackRoute: WelcomeScreen.routePath,
+          ),
+        ),
+      ),
+      GoRoute(
+        name: AppRouteNames.personalDataConsent,
+        path: '/personal-data-consent',
+        pageBuilder: (context, state) => _appTransitionPage(
+          state,
+          const SettingsLegalDocumentScreen(
+            documentId: 'personal-data',
+            fallbackRoute: WelcomeScreen.routePath,
+          ),
         ),
       ),
       GoRoute(

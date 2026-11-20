@@ -56,10 +56,10 @@ class _Cache implements OfflineOwnRoutesCache {
   Future<void> clear() async {}
 
   @override
-  Future<List<RouteSummary>?> read() async => null;
+  Future<List<RouteSummary>?> read(String ownerId) async => null;
 
   @override
-  Future<void> save(List<RouteSummary> routes) async {}
+  Future<void> save(String ownerId, List<RouteSummary> routes) async {}
 }
 
 void main() {

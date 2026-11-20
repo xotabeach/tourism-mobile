@@ -150,6 +150,8 @@ abstract final class AppIconography {
 
   // Settings — profile
   static const String settingsChangeName = '$_root/settings_change_name.png';
+  static const String settingsCharacter = '$_root/settings_character.png';
+  static const String settingsInvites = '$_root/settings_invites.png';
   static const String settingsChangePhoto = '$_root/settings_change_photo.png';
   static const String settingsChangePhone = '$_root/settings_change_phone.png';
   static const String settingsChangePreferences =
