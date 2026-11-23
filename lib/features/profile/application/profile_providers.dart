@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tourism_mobile/core/cache/api_cache.dart';
 import 'package:tourism_mobile/core/config/app_config.dart';
 import 'package:tourism_mobile/core/errors/app_failure.dart';
 import 'package:tourism_mobile/core/network/api_client.dart';
@@ -127,7 +128,17 @@ final profileSubscriptionsProvider = FutureProvider<List<PublicUserProfile>>((
       ),
     ];
   }
-  return ref.watch(publicProfileRepositoryProvider).subscriptions();
+  final viewer = ref.watch(
+    sessionProvider.select((s) => (s.userId, s.isAuthenticated)),
+  );
+  if (!viewer.$2) return const [];
+  var active = true;
+  ref.onDispose(() => active = false);
+  final result = await ref
+      .watch(publicProfileRepositoryProvider)
+      .subscriptions();
+  if (active) expirePersonalSnapshot(ref);
+  return result;
 });
 
 // Experts are excluded from the real leaderboard query (they'd dominate
@@ -198,10 +209,13 @@ final userAchievementsProvider =
         return [for (final page in MockProfile.achievementPages) ...page];
       }
       final ownId = ref.watch(sessionProvider.select((s) => s.userId));
-      if (ownId == userId) {
-        return ref.watch(achievementsRepositoryProvider).list();
-      }
-      return ref.watch(publicProfileRepositoryProvider).achievements(userId);
+      var active = true;
+      ref.onDispose(() => active = false);
+      final result = await (ownId == userId
+          ? ref.watch(achievementsRepositoryProvider).list()
+          : ref.watch(publicProfileRepositoryProvider).achievements(userId));
+      if (active) expirePersonalSnapshot(ref);
+      return result;
     });
 
 ProfileRank _rankFromUser(PublicUserProfile user) {
@@ -272,6 +286,7 @@ final publicProfileProvider = FutureProvider.family<ProfileSnapshot, String>((
       final ownRoutes = await routesRepo!.listMyRoutes();
       if (!active) throw const NotFoundFailure();
       unawaited(offlineCache!.save(userId, ownRoutes.items));
+      expirePersonalSnapshot(ref);
       // Своё фото берём с сервера, а не из сессии. Сессия знает только то,
       // что загрузили на этом устройстве: после переустановки или входа с
       // другого телефона там пусто, и профиль показывал моковую заглушку
@@ -315,6 +330,8 @@ final publicProfileProvider = FutureProvider.family<ProfileSnapshot, String>((
       );
     }
 
+    if (!active) throw const NotFoundFailure();
+    expirePersonalSnapshot(ref);
     return ProfileSnapshot(
       displayName: bundle.user.displayName,
       rank: rank,

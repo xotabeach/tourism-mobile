@@ -150,13 +150,15 @@ void invalidateArticleDetails(
 final savedArticlesProvider = FutureProvider.autoDispose<ArticleListPage>((
   ref,
 ) async {
-  final authenticated = ref.watch(
-    sessionProvider.select((s) => s.isAuthenticated),
-  );
-  if (!authenticated) {
+  if (!ref.watch(homeArticlesViewerProvider).isAuthenticated) {
     return const ArticleListPage(items: [], total: 0);
   }
-  return ref.watch(articlesRepositoryProvider).listSaved();
+  final useMockData = ref.watch(appConfigProvider).useMockData;
+  var active = true;
+  ref.onDispose(() => active = false);
+  final saved = await ref.watch(articlesRepositoryProvider).listSaved();
+  if (active && !useMockData) expirePersonalSnapshot(ref);
+  return saved;
 });
 
 /// "Читайте также" — published articles sharing at least one tag.

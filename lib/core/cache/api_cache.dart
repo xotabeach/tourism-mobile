@@ -1,6 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tourism_mobile/core/network/connectivity_provider.dart';
 
 const catalogReadCacheTtl = Duration(minutes: 30);
+const personalReadCacheTtl = Duration(minutes: 10);
+
+/// Expire a successful snapshot even when its tab stays mounted. Invalidating
+/// an unobserved provider drops the snapshot without fetching it in background.
+void expirePersonalSnapshot(Ref ref) {
+  Timer? timer;
+  void checkExpiry() {
+    if (ref.read(isOnlineProvider)) {
+      ref.invalidateSelf();
+    } else {
+      timer = Timer(const Duration(minutes: 1), checkExpiry);
+    }
+  }
+
+  timer = Timer(personalReadCacheTtl, checkExpiry);
+  ref.onDispose(() => timer?.cancel());
+}
 
 class _CacheEntry<V> {
   _CacheEntry(this.value, this.expiresAt);

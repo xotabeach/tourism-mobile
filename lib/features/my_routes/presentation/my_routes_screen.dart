@@ -25,6 +25,7 @@ import 'package:tourism_mobile/features/companions/application/companions_provid
 import 'package:tourism_mobile/features/companions/presentation/my_groups_list.dart';
 import 'package:tourism_mobile/features/favorites/application/favorites_provider.dart';
 import 'package:tourism_mobile/features/my_routes/presentation/widgets/section_dropdown.dart';
+import 'package:tourism_mobile/features/onboarding/application/session_provider.dart';
 import 'package:tourism_mobile/features/places/application/places_providers.dart';
 import 'package:tourism_mobile/features/places/domain/place.dart';
 import 'package:tourism_mobile/features/profile/application/profile_providers.dart';
@@ -170,11 +171,19 @@ class _MyRoutesScreenState extends ConsumerState<MyRoutesScreen> {
       );
     });
 
+    ref.listen(sessionProvider.select((s) => s.userId), (previous, next) {
+      if (previous != next && _removedSubscriptionIds.isNotEmpty) {
+        setState(_removedSubscriptionIds.clear);
+      }
+    });
     final top = MediaQuery.paddingOf(context).top;
     final isOnline = ref.watch(isOnlineProvider);
     final favorites = ref.watch(favoritesProvider);
     final routesAsync = ref.watch(routesListProvider);
-    final subscriptionsAsync = ref.watch(profileSubscriptionsProvider);
+    final subscriptionsState = ref.watch(profileSubscriptionsProvider);
+    final subscriptionsAsync = subscriptionsState.isReloading
+        ? const AsyncLoading<List<PublicUserProfile>>()
+        : subscriptionsState;
     final visibleSubscriptionsAsync = subscriptionsAsync.whenData(
       (items) => items
           .where((item) => !_removedSubscriptionIds.contains(item.id))
@@ -182,7 +191,10 @@ class _MyRoutesScreenState extends ConsumerState<MyRoutesScreen> {
     );
     final placesAsync = ref.watch(placesListProvider);
     final historyAsync = ref.watch(routeExecutionHistoryProvider);
-    final savedArticlesAsync = ref.watch(savedArticlesProvider);
+    final savedArticlesState = ref.watch(savedArticlesProvider);
+    final savedArticlesAsync = savedArticlesState.isReloading
+        ? const AsyncLoading<ArticleListPage>()
+        : savedArticlesState;
     final savedArticles = savedArticlesAsync.valueOrNull?.items ?? const [];
     final groupsAsync = ref.watch(myCompanionGroupsProvider);
     final routes = routesAsync.valueOrNull?.items ?? const <RouteSummary>[];
