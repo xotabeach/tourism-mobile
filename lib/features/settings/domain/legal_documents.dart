@@ -43,6 +43,7 @@ const _updated = 'Редакция от 4 сентября 2026 года';
 const _privacyOperators =
     'Совместные операторы персональных данных — Тарасов Никита Дмитриевич '
     'и Можаров Никита Анатольевич.';
+const _projectPrivacyContact = 'Почта проекта — krym.trip@yandex.ru.';
 const _tarasovPrivacyContact =
     'Тарасов Никита Дмитриевич — xotabich1941@gmail.com.';
 const _mozharovPrivacyContact =
@@ -129,7 +130,7 @@ const legalDocuments = <LegalDocument>[
     title: 'Политика конфиденциальности',
     subtitle: 'Какие данные нужны для работы КрымТрипа',
     iconAsset: AppIconography.settingsLegalPrivacy,
-    updated: 'Редакция от 19 ноября 2026 года',
+    updated: 'Редакция от 29 ноября 2026 года',
     sections: [
       LegalSection(
         heading: 'Операторы и контакты',
@@ -137,8 +138,9 @@ const legalDocuments = <LegalDocument>[
           'Политика описывает обработку персональных данных пользователей '
               'сайта и мобильного приложения «КрымТрип». '
               '$_privacyOperators',
-          'Обращения по персональным данным можно направить на любой из '
-              'двух указанных адресов.',
+          'Обращения по персональным данным можно направить на почту проекта '
+              'или любой из указанных адресов операторов.',
+          _projectPrivacyContact,
           _tarasovPrivacyContact,
           _mozharovPrivacyContact,
           'Можно также обратиться через раздел «Поддержка» в приложении. '
@@ -238,7 +240,7 @@ const legalDocuments = <LegalDocument>[
     title: 'Согласие на обработку персональных данных',
     subtitle: '152-ФЗ «О персональных данных»',
     iconAsset: AppIconography.settingsLegalPersonalData,
-    updated: 'Проект редакции от 19 ноября 2026 года',
+    updated: 'Проект редакции от 29 ноября 2026 года',
     sections: [
       LegalSection(
         heading: 'Согласие',
@@ -252,6 +254,7 @@ const legalDocuments = <LegalDocument>[
         heading: 'Операторы и контакты',
         paragraphs: [
           _privacyOperators,
+          _projectPrivacyContact,
           _tarasovPrivacyContact,
           _mozharovPrivacyContact,
         ],
