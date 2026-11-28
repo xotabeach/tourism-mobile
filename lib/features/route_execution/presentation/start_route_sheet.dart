@@ -1,9 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:tourism_mobile/core/config/app_config.dart';
 import 'package:tourism_mobile/core/design/app_colors.dart';
 import 'package:tourism_mobile/core/design/app_typography.dart';
 import 'package:tourism_mobile/core/theme/app_images.dart';
+import 'package:tourism_mobile/features/route_execution/application/location_sharing.dart';
+import 'package:tourism_mobile/features/route_execution/application/route_start_block.dart';
+import 'package:tourism_mobile/features/routes/application/routes_providers.dart';
 import 'package:tourism_mobile/features/routes/domain/route.dart';
 import 'package:tourism_mobile/features/routes/presentation/widgets/route_hero_card.dart'
     show formatDistanceKm, routeDifficultyLabel;
@@ -13,6 +20,41 @@ const _pillInk = Color(0xFF212121);
 const _pillOutline = Color(0xFFD7D7D7);
 const _muted = Color(0xFF646464);
 const _chipFill = Color(0xFFF3F3F3);
+
+/// Handles the start button from route details in the shell and at the root.
+class RouteStartAction {
+  bool _inProgress = false;
+
+  Future<void> start(
+    BuildContext context,
+    WidgetRef ref,
+    String routeId, {
+    double? locationActionHeight,
+  }) async {
+    if (_inProgress) return;
+    _inProgress = true;
+    try {
+      await explainLocationOnce(
+        context,
+        ref,
+        actionHeight: locationActionHeight,
+      );
+      if (!context.mounted) return;
+      // A blocked start only rechecks the restriction with the server.
+      if (ref.read(routeStartBlockedUntilProvider).valueOrNull == null) {
+        final start = await showStartRouteSheet(
+          context,
+          config: ref.read(appConfigProvider),
+          route: ref.read(routeDetailProvider(routeId)).valueOrNull,
+        );
+        if (!start || !context.mounted) return;
+      }
+      unawaited(context.push('/routes/$routeId/execution'));
+    } finally {
+      _inProgress = false;
+    }
+  }
+}
 
 /// «Start this route?» before the run screen opens (FRONTEND-45): a stray
 /// tap on «Пройти маршрут» no longer starts a run. True only on «Запустить».

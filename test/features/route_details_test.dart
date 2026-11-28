@@ -1,16 +1,20 @@
+import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:tourism_mobile/app.dart';
 import 'package:tourism_mobile/core/theme/app_images.dart';
 import 'package:tourism_mobile/features/articles/application/articles_providers.dart';
 import 'package:tourism_mobile/features/articles/domain/article.dart';
 import 'package:tourism_mobile/features/articles/presentation/widgets/article_card.dart';
+import 'package:tourism_mobile/features/home/presentation/home_screen.dart';
 import 'package:tourism_mobile/features/places/presentation/place_details_screen.dart';
 import 'package:tourism_mobile/features/route_execution/application/location_sharing.dart';
 import 'package:tourism_mobile/features/route_execution/presentation/start_route_sheet.dart';
@@ -23,6 +27,7 @@ import 'package:tourism_mobile/features/routes/presentation/widgets/route_collap
 import 'package:tourism_mobile/features/routes/presentation/widgets/route_hero_card.dart';
 import 'package:tourism_mobile/features/routes/presentation/widgets/route_media_header.dart';
 import 'package:tourism_mobile/features/routes/presentation/widgets/route_swipe_deck.dart';
+import 'package:tourism_mobile/routing/app_router.dart';
 import 'package:tourism_mobile/routing/shell/app_shell_screen.dart';
 
 import '../support/test_overrides.dart';
@@ -699,5 +704,90 @@ void main() {
     await tester.tap(find.text('Запустить'));
     await tester.pumpAndSettle();
     expect(location(), '$detailsPath/execution');
+  });
+
+  testWidgets('route opened from an article asks before starting', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    const location = MethodChannel('flutter.baseflow.com/geolocator');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var permissionRequests = 0;
+    var pendingPermissionChecks = 0;
+    Completer<int>? permissionCheck;
+    messenger.setMockMethodCallHandler(location, (call) async {
+      if (call.method == 'requestPermission') permissionRequests++;
+      if (call.method == 'checkPermission' && permissionCheck != null) {
+        pendingPermissionChecks++;
+        return permissionCheck.future;
+      }
+      return call.method == 'checkPermission' ? 0 : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(location, null));
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(393, 852);
+    addTearDown(tester.view.reset);
+    await pumpTourismAppAtHome(tester);
+
+    final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
+    String currentPath() =>
+        router.routerDelegate.currentConfiguration.last.matchedLocation;
+
+    unawaited(
+      router.pushNamed(
+        AppRouteNames.articleDetails,
+        pathParameters: {'id': 'mock-article-1'},
+      ),
+    );
+    await tester.pumpAndSettle();
+    final articlePath = currentPath();
+    expect(articlePath, '/articles/mock-article-1');
+
+    const routeId = 'route-south-coast';
+    unawaited(
+      router.pushNamed(
+        AppRouteNames.routeDetailsStandalone,
+        pathParameters: {'id': routeId},
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(currentPath(), '/route/$routeId');
+
+    final startButton = find.text('Пройти маршрут');
+    final delayedCheck = Completer<int>();
+    permissionCheck = delayedCheck;
+    await tester.tap(startButton);
+    await tester.pump();
+    await tester.tap(startButton);
+    await tester.pump();
+    expect(pendingPermissionChecks, 1);
+    permissionCheck = null;
+    delayedCheck.complete(0);
+    await tester.pumpAndSettle();
+    expect(find.text('Разрешить геолокацию'), findsOneWidget);
+    expect(find.byType(StartRouteSheet), findsNothing);
+    expect(currentPath(), '/route/$routeId');
+    await tester.tap(find.text('Не сейчас'));
+    await tester.pumpAndSettle();
+    expect(find.byType(StartRouteSheet), findsOneWidget);
+    expect(permissionRequests, 0);
+
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
+    expect(currentPath(), '/route/$routeId');
+    await tester.tap(startButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Разрешить геолокацию'), findsNothing);
+    await tester.tap(find.text('Запустить'));
+    await tester.pumpAndSettle();
+    expect(currentPath(), '/routes/$routeId/execution');
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(currentPath(), '/route/$routeId');
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(currentPath(), articlePath);
   });
 }

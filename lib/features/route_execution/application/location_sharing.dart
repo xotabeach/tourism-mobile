@@ -85,7 +85,11 @@ Future<bool> osLocationGranted() async {
 /// the first route is started — from the route card's «Пройти маршрут»
 /// (DESIGN-4 draws the card above that button), and again by the run screen
 /// for the other ways into a run. Never shown again after "Не сейчас".
-Future<void> explainLocationOnce(BuildContext context, WidgetRef ref) async {
+Future<void> explainLocationOnce(
+  BuildContext context,
+  WidgetRef ref, {
+  double? actionHeight,
+}) async {
   final controller = ref.read(locationSharingProvider.notifier);
   if (ref.read(locationSharingProvider).asked) return;
   if (await osLocationGranted()) {
@@ -104,7 +108,10 @@ Future<void> explainLocationOnce(BuildContext context, WidgetRef ref) async {
     return;
   }
   if (!context.mounted) return;
-  final allow = await showLocationExplanationDialog(context);
+  final allow = await showLocationExplanationDialog(
+    context,
+    actionHeight: actionHeight,
+  );
   await controller.markAsked();
   if (allow) {
     await Geolocator.requestPermission();

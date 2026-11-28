@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:tourism_mobile/core/design/app_colors.dart';
 import 'package:tourism_mobile/core/design/app_spacing.dart';
+import 'package:tourism_mobile/features/route_execution/application/route_start_block.dart';
+import 'package:tourism_mobile/features/route_execution/presentation/start_route_sheet.dart';
 import 'package:tourism_mobile/features/routes/domain/route.dart';
 import 'package:tourism_mobile/features/routes/presentation/route_details_screen.dart';
 import 'package:tourism_mobile/features/routes/presentation/widgets/route_media_header.dart';
@@ -22,7 +24,7 @@ import 'package:tourism_mobile/features/routes/presentation/widgets/route_media_
 /// (a tab bar would be wrong above a pushed detail page anyway), but the CTA is
 /// a real action and is rebuilt here from the same [RouteStartButton] the shell
 /// uses, over the same bottom scrim, so nothing is lost but the tab chrome.
-class StandaloneRouteDetailsScreen extends StatelessWidget {
+class StandaloneRouteDetailsScreen extends ConsumerStatefulWidget {
   const StandaloneRouteDetailsScreen({
     required this.routeId,
     this.initialRoute,
@@ -37,18 +39,28 @@ class StandaloneRouteDetailsScreen extends StatelessWidget {
   final String? focusReviewId;
 
   @override
+  ConsumerState<StandaloneRouteDetailsScreen> createState() =>
+      _StandaloneRouteDetailsScreenState();
+}
+
+class _StandaloneRouteDetailsScreenState
+    extends ConsumerState<StandaloneRouteDetailsScreen> {
+  final _routeStartAction = RouteStartAction();
+
+  @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final blockedUntil = ref.watch(routeStartBlockedUntilProvider).valueOrNull;
     return Scaffold(
       backgroundColor: AppColors.pageSurface,
       body: Stack(
         fit: StackFit.expand,
         children: [
           RouteDetailsScreen(
-            routeId: routeId,
-            initialRoute: initialRoute,
-            openReviews: openReviews,
-            focusReviewId: focusReviewId,
+            routeId: widget.routeId,
+            initialRoute: widget.initialRoute,
+            openReviews: widget.openReviews,
+            focusReviewId: widget.focusReviewId,
           ),
           Positioned(
             left: 0,
@@ -77,8 +89,17 @@ class StandaloneRouteDetailsScreen extends StatelessWidget {
             right: AppSpacing.floatingNavInset,
             bottom: bottomInset > 0 ? bottomInset : AppSpacing.sm,
             child: RouteStartButton(
-              onPressed: () =>
-                  unawaited(context.push('/routes/$routeId/execution')),
+              label: routeStartLabel(blockedUntil, DateTime.now()),
+              unavailable: blockedUntil != null,
+              semanticsLabel: routeStartSemanticsLabel(blockedUntil),
+              onPressed: () => unawaited(
+                _routeStartAction.start(
+                  context,
+                  ref,
+                  widget.routeId,
+                  locationActionHeight: RouteStartButton.height,
+                ),
+              ),
             ),
           ),
         ],
