@@ -243,9 +243,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/privacy-policy',
         pageBuilder: (context, state) => _appTransitionPage(
           state,
-          const SettingsLegalDocumentScreen(
-            documentId: 'privacy',
-            fallbackRoute: WelcomeScreen.routePath,
+          const Material(
+            child: SettingsLegalDocumentScreen(
+              documentId: 'privacy',
+              fallbackRoute: WelcomeScreen.routePath,
+            ),
           ),
         ),
       ),
@@ -254,9 +256,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/personal-data-consent',
         pageBuilder: (context, state) => _appTransitionPage(
           state,
-          const SettingsLegalDocumentScreen(
-            documentId: 'personal-data',
-            fallbackRoute: WelcomeScreen.routePath,
+          const Material(
+            child: SettingsLegalDocumentScreen(
+              documentId: 'personal-data',
+              fallbackRoute: WelcomeScreen.routePath,
+            ),
           ),
         ),
       ),

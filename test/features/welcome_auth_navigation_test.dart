@@ -47,7 +47,10 @@ void main() {
     ]) {
       router.go(path);
       await tester.pumpAndSettle();
-      expect(find.text(title), findsOneWidget);
+      final heading = find.text(title);
+      expect(heading, findsOneWidget);
+      final textStyle = DefaultTextStyle.of(tester.element(heading)).style;
+      expect(textStyle.decoration, anyOf(isNull, TextDecoration.none));
 
       await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
       await tester.pumpAndSettle();
