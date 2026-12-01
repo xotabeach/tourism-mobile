@@ -119,6 +119,7 @@ class SettingsController extends StateNotifier<SettingsPreferences> {
 
 final settingsPreferencesProvider =
     StateNotifierProvider<SettingsController, SettingsPreferences>((ref) {
+      ref.watch(sessionProvider.select((session) => session.userId));
       return SettingsController();
     });
 

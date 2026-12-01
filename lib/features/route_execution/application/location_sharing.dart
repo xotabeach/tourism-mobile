@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
+import 'package:tourism_mobile/features/onboarding/application/session_provider.dart';
 import 'package:tourism_mobile/features/route_execution/presentation/mark_confirm_dialog.dart';
 
 /// Whether the person lets the app send their position with a stop mark.
@@ -27,19 +27,41 @@ class LocationSharingState {
 }
 
 class LocationSharingController extends StateNotifier<LocationSharingState> {
-  LocationSharingController() : super(const LocationSharingState()) {
+  LocationSharingController({this.accountId = 'legacy'})
+    : super(const LocationSharingState()) {
     unawaited(_restore());
   }
 
-  static const _shareKey = 'settings.share_position_with_marks';
-  static const _askedKey = 'settings.location_explained';
+  final String accountId;
+  bool _shareTouched = false;
+  bool _askedTouched = false;
+  String get _shareKey => 'settings.share_position_with_marks.$accountId';
+  String get _askedKey => 'settings.location_explained.$accountId';
 
   Future<void> _restore() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      // Preserve the last signed-in person's explicit opt-out on upgrade.
+      // Guest restoration must never claim a legacy account preference.
+      if (accountId != 'guest') {
+        for (final (legacy, scoped, touched) in [
+          ('settings.share_position_with_marks', _shareKey, _shareTouched),
+          ('settings.location_explained', _askedKey, _askedTouched),
+        ]) {
+          final value = prefs.getBool(legacy);
+          if (value != null && !touched && !prefs.containsKey(scoped)) {
+            await prefs.setBool(scoped, value);
+          }
+          if (value != null) await prefs.remove(legacy);
+        }
+      }
+      if (!mounted) return;
       state = LocationSharingState(
-        shareEnabled: prefs.getBool(_shareKey) ?? true,
-        asked: prefs.getBool(_askedKey) ?? false,
+        shareEnabled: _shareTouched
+            ? state.shareEnabled
+            : prefs.getBool(_shareKey) ?? true,
+        asked: _askedTouched ? state.asked : prefs.getBool(_askedKey) ?? false,
       );
     } on Object {
       // Not critical: fall back to the defaults for this session.
@@ -47,11 +69,13 @@ class LocationSharingController extends StateNotifier<LocationSharingState> {
   }
 
   Future<void> setShareEnabled(bool value) async {
+    _shareTouched = true;
     state = state.copyWith(shareEnabled: value);
     await _write(_shareKey, value);
   }
 
   Future<void> markAsked() async {
+    _askedTouched = true;
     state = state.copyWith(asked: true);
     await _write(_askedKey, true);
   }
@@ -59,16 +83,25 @@ class LocationSharingController extends StateNotifier<LocationSharingState> {
   Future<void> _write(String key, bool value) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(key, value);
+      if (mounted) await prefs.setBool(key, value);
     } on Object {
       // Applied for this session even if it could not be saved.
     }
   }
 }
 
+Future<void> clearLegacyLocationPreferences() async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.remove('settings.share_position_with_marks');
+  await prefs.remove('settings.location_explained');
+}
+
 final locationSharingProvider =
     StateNotifierProvider<LocationSharingController, LocationSharingState>(
-      (ref) => LocationSharingController(),
+      (ref) => LocationSharingController(
+        accountId:
+            ref.watch(sessionProvider.select((s) => s.userId)) ?? 'guest',
+      ),
     );
 
 Future<bool> osLocationGranted() async {

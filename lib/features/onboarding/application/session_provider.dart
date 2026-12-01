@@ -1,20 +1,24 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import 'package:tourism_mobile/core/cache/api_cache.dart';
 import 'package:tourism_mobile/core/config/app_config.dart';
 import 'package:tourism_mobile/core/errors/app_failure.dart';
 import 'package:tourism_mobile/core/network/api_client.dart';
+import 'package:tourism_mobile/core/notifications/push_sync.dart';
 import 'package:tourism_mobile/core/storage/secure_storage_port.dart';
 import 'package:tourism_mobile/core/storage/secure_storage_provider.dart';
 import 'package:tourism_mobile/features/auth/data/auth_repository_impl.dart';
 import 'package:tourism_mobile/features/auth/domain/auth_repository.dart';
 import 'package:tourism_mobile/features/onboarding/data/session_identity_cache.dart';
+import 'package:tourism_mobile/features/profile/application/profile_providers.dart';
+import 'package:tourism_mobile/features/profile/data/offline_own_routes_cache.dart';
+import 'package:tourism_mobile/features/route_execution/application/location_sharing.dart';
 import 'package:tourism_mobile/features/route_execution/application/route_execution_providers.dart';
 import 'package:tourism_mobile/features/route_execution/application/route_start_block.dart';
 import 'package:tourism_mobile/features/route_publish/application/route_draft_providers.dart';
 import 'package:tourism_mobile/features/routes/application/offline_routes_provider.dart';
+import 'package:tourism_mobile/features/settings/application/settings_providers.dart';
 
 class SessionState {
   const SessionState({
@@ -149,6 +153,7 @@ class SessionController extends StateNotifier<SessionState> {
     required this.useMockData,
     SessionIdentityCache? identityCache,
     this.onSessionCleared,
+    this.onSessionEnding,
     SessionState? initial,
   }) : _auth = authRepository,
        _storage = secureStorage,
@@ -160,6 +165,27 @@ class SessionController extends StateNotifier<SessionState> {
   final SessionIdentityCache _identityCache;
   final bool useMockData;
   final FutureOr<void> Function()? onSessionCleared;
+  final void Function(SessionState previous)? onSessionEnding;
+  int _generation = 0;
+  int get generation => _generation;
+  Future<void> _localWrites = Future<void>.value();
+  Future<void>? _clearing;
+
+  bool _isCurrent(int generation) => mounted && generation == _generation;
+
+  void _requireCurrent(int generation) {
+    if (!_isCurrent(generation)) throw const AuthFailure('Сессия изменена');
+  }
+
+  Future<T> _local<T>(Future<T> Function() action) {
+    final result = _localWrites.then((_) => action());
+    _localWrites = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return result;
+  }
+
   Future<String?>? _refreshInFlight;
   Future<OtpStartResult>? _otpRequestInFlight;
 
@@ -188,6 +214,7 @@ class SessionController extends StateNotifier<SessionState> {
   }
 
   Future<OtpStartResult> _requestOtpInternal({String? displayName}) async {
+    final generation = _generation;
     final name = displayName?.trim().isNotEmpty == true
         ? displayName!.trim()
         : state.displayName?.trim();
@@ -199,6 +226,7 @@ class SessionController extends StateNotifier<SessionState> {
       displayName: name?.isNotEmpty == true ? name : null,
       phone: phone,
     );
+    _requireCurrent(generation);
     state = state.copyWith(
       displayName: name?.isNotEmpty == true ? name : null,
       otpConsentsRequired: result.consentsRequired,
@@ -211,6 +239,8 @@ class SessionController extends StateNotifier<SessionState> {
     required bool privacyAccepted,
     required bool personalDataAccepted,
   }) async {
+    await _clearing;
+    final generation = _generation;
     final phone = state.phone?.trim();
     final name = state.displayName?.trim();
     if (phone == null || phone.isEmpty) {
@@ -223,7 +253,9 @@ class SessionController extends StateNotifier<SessionState> {
         privacyAccepted: privacyAccepted,
         personalDataAccepted: personalDataAccepted,
       );
+      _requireCurrent(generation);
       final me = await _auth.getMe(tokens.accessToken);
+      _requireCurrent(generation);
       state = state.copyWith(
         isHydrated: true,
         onboardingCompleted: true,
@@ -232,10 +264,13 @@ class SessionController extends StateNotifier<SessionState> {
         userId: me.id,
         accessToken: tokens.accessToken,
       );
-      await _storage.write(
-        key: SecureStorageKeys.refreshToken,
-        value: 'mock-refresh',
-      );
+      await _local(() async {
+        _requireCurrent(generation);
+        await _storage.write(
+          key: SecureStorageKeys.refreshToken,
+          value: 'mock-refresh',
+        );
+      });
       return;
     }
 
@@ -245,11 +280,16 @@ class SessionController extends StateNotifier<SessionState> {
       privacyAccepted: privacyAccepted,
       personalDataAccepted: personalDataAccepted,
     );
-    await _storage.write(
-      key: SecureStorageKeys.refreshToken,
-      value: tokens.refreshToken,
-    );
+    _requireCurrent(generation);
+    await _local(() async {
+      _requireCurrent(generation);
+      await _storage.write(
+        key: SecureStorageKeys.refreshToken,
+        value: tokens.refreshToken,
+      );
+    });
     final me = await _auth.getMe(tokens.accessToken);
+    _requireCurrent(generation);
     state = state.copyWith(
       isHydrated: true,
       onboardingCompleted: true,
@@ -286,6 +326,7 @@ class SessionController extends StateNotifier<SessionState> {
   }
 
   Future<void> updateDisplayName(String displayName) async {
+    final generation = _generation;
     final token = state.accessToken;
     if (token == null) {
       throw const AuthFailure('Нужна авторизация');
@@ -294,7 +335,7 @@ class SessionController extends StateNotifier<SessionState> {
       accessToken: token,
       displayName: displayName.trim(),
     );
-    _applyMe(me);
+    if (_isCurrent(generation)) _applyMe(me);
   }
 
   Future<void> updateNotificationPrefs({
@@ -302,6 +343,7 @@ class SessionController extends StateNotifier<SessionState> {
     bool? notifySmsEnabled,
     bool? notifyHapticsEnabled,
   }) async {
+    final generation = _generation;
     final token = state.accessToken;
     if (token == null) {
       // Local/mock preview without a session — keep toggles responsive.
@@ -318,7 +360,7 @@ class SessionController extends StateNotifier<SessionState> {
       notifySmsEnabled: notifySmsEnabled,
       notifyHapticsEnabled: notifyHapticsEnabled,
     );
-    _applyMe(me);
+    if (_isCurrent(generation)) _applyMe(me);
   }
 
   Future<void> requestPhoneChange(String phone) async {
@@ -335,6 +377,7 @@ class SessionController extends StateNotifier<SessionState> {
     required bool privacyAccepted,
     required bool personalDataAccepted,
   }) async {
+    final generation = _generation;
     final token = state.accessToken;
     if (token == null) {
       throw const AuthFailure('Нужна авторизация');
@@ -346,25 +389,27 @@ class SessionController extends StateNotifier<SessionState> {
       privacyAccepted: privacyAccepted,
       personalDataAccepted: personalDataAccepted,
     );
-    _applyMe(me);
+    if (_isCurrent(generation)) _applyMe(me);
   }
 
   Future<void> uploadAvatar(String filePath) async {
+    final generation = _generation;
     final token = state.accessToken;
     if (token == null) {
       throw const AuthFailure('Нужна авторизация');
     }
     final me = await _auth.uploadAvatar(accessToken: token, filePath: filePath);
-    _applyMe(me);
+    if (_isCurrent(generation)) _applyMe(me);
   }
 
   Future<void> uploadCover(String filePath) async {
+    final generation = _generation;
     final token = state.accessToken;
     if (token == null) {
       throw const AuthFailure('Нужна авторизация');
     }
     final me = await _auth.uploadCover(accessToken: token, filePath: filePath);
-    _applyMe(me);
+    if (_isCurrent(generation)) _applyMe(me);
   }
 
   void _applyMe(MeProfile me) {
@@ -395,22 +440,27 @@ class SessionController extends StateNotifier<SessionState> {
   /// Best-effort: a failure to write the offline fallback cache must never
   /// surface as an error on the caller's live, successful request.
   Future<void> _cacheIdentity(MeProfile me) async {
+    final generation = _generation;
     try {
-      await _identityCache.save(
-        CachedIdentity(
-          userId: me.id,
-          displayName: me.displayName,
-          phone: me.phone,
-          avatarUrl: me.avatarUrl,
-          coverUrl: me.coverUrl,
-        ),
-      );
+      await _local(() async {
+        if (!_isCurrent(generation) || state.userId != me.id) return;
+        await _identityCache.save(
+          CachedIdentity(
+            userId: me.id,
+            displayName: me.displayName,
+            phone: me.phone,
+            avatarUrl: me.avatarUrl,
+            coverUrl: me.coverUrl,
+          ),
+        );
+      });
     } on Object {
-      // Ignore — this cache only matters for a future offline cold start.
+      // Offline cache failure does not invalidate a live request.
     }
   }
 
   Future<void> activateTravelPlus({required bool yearly}) async {
+    final generation = _generation;
     final token = state.accessToken;
     if (token == null) {
       throw const AuthFailure('Нужна авторизация');
@@ -419,16 +469,17 @@ class SessionController extends StateNotifier<SessionState> {
       accessToken: token,
       plan: yearly ? 'yearly' : 'monthly',
     );
-    _applyMe(me);
+    if (_isCurrent(generation)) _applyMe(me);
   }
 
   Future<void> cancelTravelPlus() async {
+    final generation = _generation;
     final token = state.accessToken;
     if (token == null) {
       throw const AuthFailure('Нужна авторизация');
     }
     final me = await _auth.cancelTravelPlus(accessToken: token);
-    _applyMe(me);
+    if (_isCurrent(generation)) _applyMe(me);
   }
 
   Future<void> hydrate() async {
@@ -445,6 +496,7 @@ class SessionController extends StateNotifier<SessionState> {
   /// running, so a slow network does not keep the person on the preloader.
   /// Returns false when there is nothing to show (no stored token or cache).
   Future<bool> enterProvisional() async {
+    final generation = _generation;
     if (state.isHydrated) {
       return false;
     }
@@ -457,7 +509,7 @@ class SessionController extends StateNotifier<SessionState> {
     }
     final cached = await _identityCache.read();
     // hydrate may have finished while the cache was being read.
-    if (cached == null || state.isHydrated) {
+    if (!_isCurrent(generation) || cached == null || state.isHydrated) {
       return false;
     }
     state = state.copyWith(
@@ -503,8 +555,10 @@ class SessionController extends StateNotifier<SessionState> {
   /// error) is a transient problem: the token stays and the session falls back
   /// to the cached identity instead of logging the person out.
   Future<String?> _refreshAccessTokenInternal() async {
+    final generation = _generation;
     final startingUp = !state.isHydrated;
     final refresh = await _storage.read(key: SecureStorageKeys.refreshToken);
+    if (!_isCurrent(generation)) return null;
     if (refresh == null || refresh.isEmpty) {
       if (startingUp) {
         state = state.copyWith(isHydrated: true, isProvisional: false);
@@ -517,9 +571,11 @@ class SessionController extends StateNotifier<SessionState> {
     try {
       tokens = await _auth.refresh(refresh);
     } on AuthFailure {
+      if (!_isCurrent(generation)) return null;
       await clearSession(sessionExpired: true);
       return null;
     } on Object {
+      if (!_isCurrent(generation)) return null;
       if (startingUp) {
         await _startFromCache();
       } else {
@@ -527,16 +583,23 @@ class SessionController extends StateNotifier<SessionState> {
       }
       return null;
     }
-    await _storage.write(
-      key: SecureStorageKeys.refreshToken,
-      value: tokens.refreshToken,
-    );
+    if (!_isCurrent(generation)) return null;
+    await _local(() async {
+      if (_isCurrent(generation)) {
+        await _storage.write(
+          key: SecureStorageKeys.refreshToken,
+          value: tokens.refreshToken,
+        );
+      }
+    });
+    if (!_isCurrent(generation)) return null;
     if (!startingUp) {
       state = state.copyWith(accessToken: tokens.accessToken, isOffline: false);
       return tokens.accessToken;
     }
     try {
       final me = await _auth.getMe(tokens.accessToken);
+      if (!_isCurrent(generation)) return null;
       state = state.copyWith(
         isHydrated: true,
         isProvisional: false,
@@ -547,7 +610,9 @@ class SessionController extends StateNotifier<SessionState> {
       _applyMe(me);
     } on Object {
       // The token was rotated and saved above; only the profile is missing.
-      await _startFromCache(accessToken: tokens.accessToken);
+      if (_isCurrent(generation)) {
+        await _startFromCache(accessToken: tokens.accessToken);
+      }
     }
     return tokens.accessToken;
   }
@@ -559,7 +624,9 @@ class SessionController extends StateNotifier<SessionState> {
   /// person lands on the welcome screen as a guest; the stored token is kept
   /// for the next start.
   Future<void> _startFromCache({String? accessToken}) async {
+    final generation = _generation;
     final cached = await _identityCache.read();
+    if (!_isCurrent(generation)) return;
     if (cached == null) {
       state = const SessionState(isHydrated: true);
       return;
@@ -580,26 +647,51 @@ class SessionController extends StateNotifier<SessionState> {
     );
   }
 
-  Future<void> clearSession({bool sessionExpired = false}) async {
-    final refresh = await _storage.read(key: SecureStorageKeys.refreshToken);
-    if (refresh != null && !useMockData) {
-      try {
-        await _auth.logout(refresh);
-      } on Object {
-        // Best-effort revoke.
-      }
-    }
-    await _storage.delete(key: SecureStorageKeys.refreshToken);
+  Future<void> clearSession({bool sessionExpired = false}) {
+    final pending = _clearing;
+    if (pending != null) return pending;
+    final previous = state;
+    ++_generation;
+    _refreshInFlight = null;
+    _otpRequestInFlight = null;
     try {
-      await _identityCache.clear();
+      onSessionEnding?.call(previous);
     } on Object {
-      // Best-effort; the token deletion above is what actually matters.
+      /* Local sign-out must proceed. */
     }
+    // Remove the in-memory identity before any storage/network await.
     state = SessionState(
       isHydrated: true,
       sessionExpiredNotice: sessionExpired,
     );
+    final future = _clearLocalSession();
+    _clearing = future;
+    return future.whenComplete(() {
+      if (identical(_clearing, future)) _clearing = null;
+    });
+  }
+
+  Future<void> _clearLocalSession() async {
+    String? refresh;
+    await _local(() async {
+      refresh = await _storage.read(key: SecureStorageKeys.refreshToken);
+      await _storage.delete(key: SecureStorageKeys.refreshToken);
+      try {
+        await _identityCache.clear();
+      } on Object {
+        /* Best effort cache cleanup. */
+      }
+    });
     await onSessionCleared?.call();
+    if (refresh != null && !useMockData) unawaited(_revokeRefresh(refresh!));
+  }
+
+  Future<void> _revokeRefresh(String refresh) async {
+    try {
+      await _auth.logout(refresh).timeout(const Duration(seconds: 3));
+    } on Object {
+      /* Local sign-out must not depend on network availability. */
+    }
   }
 
   void resetOnboarding() {
@@ -621,16 +713,35 @@ final sessionIdentityCacheProvider = Provider<SessionIdentityCache>((ref) {
   return SharedPreferencesSessionIdentityCache();
 });
 
-final sessionProvider = StateNotifierProvider<SessionController, SessionState>((
-  ref,
-) {
+final StateNotifierProvider<SessionController, SessionState>
+sessionProvider = StateNotifierProvider<SessionController, SessionState>((ref) {
   final cacheRegistry = ref.watch(apiCacheRegistryProvider);
+  OfflineOwnRoutesCache? departingOwnRoutes;
   final controller = SessionController(
     authRepository: ref.watch(authRepositoryProvider),
     secureStorage: ref.watch(secureStorageProvider),
     useMockData: ref.watch(appConfigProvider).useMockData,
     identityCache: ref.watch(sessionIdentityCacheProvider),
+    onSessionEnding: (previous) {
+      departingOwnRoutes = ref.read(offlineOwnRoutesCacheProvider);
+      ref
+          .read(pushRegistrationLifecycleProvider)
+          .stop(accessToken: previous.accessToken);
+    },
     onSessionCleared: () async {
+      ref.invalidate(settingsPreferencesProvider);
+      ref.invalidate(locationSharingProvider);
+      try {
+        await clearLegacyLocationPreferences();
+      } on Object {
+        /* Scoped preferences stay isolated. */
+      }
+      try {
+        await departingOwnRoutes?.clear();
+      } on Object {
+        /* Account-scoped fallback. */
+      }
+      departingOwnRoutes = null;
       cacheRegistry.invalidateAll();
       // The start block belongs to the account that just left.
       unawaited(ref.read(routeStartBlockStoreProvider).clear());

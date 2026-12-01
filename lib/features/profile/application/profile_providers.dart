@@ -21,9 +21,11 @@ final publicProfileRepositoryProvider = Provider<PublicProfileRepository>((
   return ApiPublicProfileRepository(ref.watch(dioProvider));
 });
 
-final offlineOwnRoutesCacheProvider = Provider<OfflineOwnRoutesCache>((ref) {
-  return SharedPreferencesOfflineOwnRoutesCache();
-});
+final Provider<OfflineOwnRoutesCache> offlineOwnRoutesCacheProvider =
+    Provider<OfflineOwnRoutesCache>((ref) {
+      final id = ref.watch(sessionProvider.select((session) => session.userId));
+      return SharedPreferencesOfflineOwnRoutesCache(accountId: id ?? 'guest');
+    });
 
 /// Placeholder rank for the real-mode skeleton below — never fabricated
 /// numbers, just "we don't know yet".

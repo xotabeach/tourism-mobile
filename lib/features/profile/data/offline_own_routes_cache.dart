@@ -19,9 +19,11 @@ final class SharedPreferencesOfflineOwnRoutesCache
     implements OfflineOwnRoutesCache {
   SharedPreferencesOfflineOwnRoutesCache({
     Future<SharedPreferences> Function()? loader,
+    this.accountId = 'legacy',
   }) : _loader = loader ?? SharedPreferences.getInstance;
 
-  static const _key = 'crimeatrip.profile.own_routes_cache';
+  final String accountId;
+  String get _key => 'crimeatrip.profile.own_routes_cache.$accountId';
   static const _version = 2;
 
   final Future<SharedPreferences> Function() _loader;
