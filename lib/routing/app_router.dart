@@ -24,6 +24,7 @@ import 'package:tourism_mobile/features/profile/presentation/achievements_screen
 import 'package:tourism_mobile/features/profile/presentation/profile_screen.dart';
 import 'package:tourism_mobile/features/profile/presentation/travelers_leaderboard_screen.dart';
 import 'package:tourism_mobile/features/route_execution/presentation/route_execution_screen.dart';
+import 'package:tourism_mobile/features/route_execution/presentation/start_route_sheet.dart';
 import 'package:tourism_mobile/features/route_match/domain/route_match_models.dart';
 import 'package:tourism_mobile/features/route_match/presentation/chat_history_screen.dart';
 import 'package:tourism_mobile/features/route_match/presentation/route_match_results_screen.dart';
@@ -486,6 +487,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                             key: state.pageKey,
                             child: RouteExecutionScreen(
                               routeId: routeId,
+                              startApproval: state.extra is RouteStartApproval
+                                  ? state.extra! as RouteStartApproval
+                                  : null,
                               openOnly:
                                   state.uri.queryParameters['open'] == '1',
                               companionGroupId:

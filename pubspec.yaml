@@ -39,6 +39,7 @@ dependencies:
   mobile_scanner: ^7.4.2
 
 dev_dependencies:
+  xml: ^7.0.1
   # Used by the draft-media test to point path_provider at a scratch dir.
   path_provider_platform_interface: ^2.1.2
   plugin_platform_interface: ^2.1.8

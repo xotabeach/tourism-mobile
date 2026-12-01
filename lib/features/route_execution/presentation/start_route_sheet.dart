@@ -21,7 +21,43 @@ const _pillOutline = Color(0xFFD7D7D7);
 const _muted = Color(0xFF646464);
 const _chipFill = Color(0xFFF3F3F3);
 
-/// Handles the start button from route details in the shell and at the root.
+/// A one-use, in-memory approval. URLs cannot create or replay this value.
+/// It is bound to the exact route and optional companion group.
+class RouteStartApproval {
+  RouteStartApproval._(this.routeId, this.companionGroupId);
+
+  final String routeId;
+  final String? companionGroupId;
+  bool _used = false;
+
+  bool consume(String routeId, String? companionGroupId) {
+    if (_used ||
+        this.routeId != routeId ||
+        this.companionGroupId != companionGroupId) {
+      return false;
+    }
+    _used = true;
+    return true;
+  }
+}
+
+Future<RouteStartApproval?> requestRouteStartApproval(
+  BuildContext context, {
+  required AppConfig config,
+  required String routeId,
+  RouteDetail? route,
+  String? companionGroupId,
+}) async {
+  final confirmed = await showStartRouteSheet(
+    context,
+    config: config,
+    route: route,
+  );
+  return confirmed ? RouteStartApproval._(routeId, companionGroupId) : null;
+}
+
+/// Shared details-button action, including the beta standalone details screen.
+/// Passing a typed approval prevents a second prompt at the execution boundary.
 class RouteStartAction {
   bool _inProgress = false;
 
@@ -35,21 +71,20 @@ class RouteStartAction {
     _inProgress = true;
     try {
       await explainLocationOnce(
-        context,
-        ref,
-        actionHeight: locationActionHeight,
+        context, ref, actionHeight: locationActionHeight,
       );
       if (!context.mounted) return;
-      // A blocked start only rechecks the restriction with the server.
+      RouteStartApproval? approval;
       if (ref.read(routeStartBlockedUntilProvider).valueOrNull == null) {
-        final start = await showStartRouteSheet(
+        approval = await requestRouteStartApproval(
           context,
           config: ref.read(appConfigProvider),
+          routeId: routeId,
           route: ref.read(routeDetailProvider(routeId)).valueOrNull,
         );
-        if (!start || !context.mounted) return;
+        if (approval == null || !context.mounted) return;
       }
-      unawaited(context.push('/routes/$routeId/execution'));
+      unawaited(context.push('/routes/$routeId/execution', extra: approval));
     } finally {
       _inProgress = false;
     }
