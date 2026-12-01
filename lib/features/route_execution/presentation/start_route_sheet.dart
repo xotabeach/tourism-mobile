@@ -71,7 +71,9 @@ class RouteStartAction {
     _inProgress = true;
     try {
       await explainLocationOnce(
-        context, ref, actionHeight: locationActionHeight,
+        context,
+        ref,
+        actionHeight: locationActionHeight,
       );
       if (!context.mounted) return;
       RouteStartApproval? approval;
