@@ -126,6 +126,86 @@ void main() {
   );
 
   test(
+    'a new refresh cannot read the departing account during local cleanup',
+    () async {
+      final auth = _Auth();
+      final storage = _DelayedDeleteStorage();
+      await storage.write(
+        key: SecureStorageKeys.refreshToken,
+        value: 'refresh-A',
+      );
+      final controller = SessionController(
+        authRepository: auth,
+        secureStorage: storage,
+        useMockData: false,
+        initial: _a,
+      );
+      addTearDown(controller.dispose);
+      final logout = controller.clearSession();
+      await storage.deleting.future;
+      try {
+        expect(
+          await controller.refreshAccessToken().timeout(
+            const Duration(milliseconds: 300),
+          ),
+          isNull,
+        );
+        expect(auth.refreshCalls, 0);
+        expect(controller.state.userId, isNull);
+      } finally {
+        storage.release.complete();
+        auth.logoutGate.complete();
+        await logout;
+      }
+      expect(await storage.read(key: SecureStorageKeys.refreshToken), isNull);
+    },
+  );
+
+  test(
+    'a synchronous sign-out listener cannot capture A token before the barrier',
+    () async {
+      final auth = _Auth();
+      final storage = _ReentrantReadStorage();
+      await storage.write(
+        key: SecureStorageKeys.refreshToken,
+        value: 'refresh-A',
+      );
+      final controller = SessionController(
+        authRepository: auth,
+        secureStorage: storage,
+        useMockData: false,
+        initial: _a,
+      );
+      addTearDown(controller.dispose);
+      Future<String?>? reentrant;
+      var observed = false;
+      final remove = controller.addListener((session) {
+        if (session.userId != null || observed) return;
+        observed = true;
+        storage.gateRead = true;
+        reentrant = controller.refreshAccessToken();
+        storage.gateRead = false;
+      });
+      addTearDown(remove);
+      await controller.clearSession();
+      auth.logoutGate.complete();
+      // Any read captured by the listener would now return A after cleanup.
+      storage.release.complete();
+      auth.refreshGate.complete(
+        const AuthTokens(
+          accessToken: 'late-A',
+          refreshToken: 'late-refresh-A',
+          expiresIn: 900,
+        ),
+      );
+      expect(await reentrant, isNull);
+      expect(auth.refreshCalls, 0);
+      expect(controller.state.userId, isNull);
+      expect(await storage.read(key: SecureStorageKeys.refreshToken), isNull);
+    },
+  );
+
+  test(
     'late refresh cannot resurrect A or overwrite B refresh token',
     () async {
       final auth = _Auth();
@@ -301,4 +381,45 @@ class _PendingAdapter implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+class _DelayedDeleteStorage implements SecureStoragePort {
+  final _delegate = MemorySecureStorage();
+  final deleting = Completer<void>();
+  final release = Completer<void>();
+  @override
+  Future<void> delete({required String key}) async {
+    deleting.complete();
+    await release.future;
+    await _delegate.delete(key: key);
+  }
+
+  @override
+  Future<String?> read({required String key}) => _delegate.read(key: key);
+  @override
+  Future<void> write({required String key, required String value}) =>
+      _delegate.write(key: key, value: value);
+  @override
+  Future<void> clear() => _delegate.clear();
+}
+
+class _ReentrantReadStorage implements SecureStoragePort {
+  final _delegate = MemorySecureStorage();
+  bool gateRead = false;
+  final release = Completer<void>();
+  @override
+  Future<String?> read({required String key}) async {
+    final gate = gateRead;
+    final snapshot = await _delegate.read(key: key);
+    if (gate) await release.future;
+    return snapshot;
+  }
+
+  @override
+  Future<void> delete({required String key}) => _delegate.delete(key: key);
+  @override
+  Future<void> write({required String key, required String value}) =>
+      _delegate.write(key: key, value: value);
+  @override
+  Future<void> clear() => _delegate.clear();
 }

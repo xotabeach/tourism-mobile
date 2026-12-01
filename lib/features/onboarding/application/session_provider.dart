@@ -171,7 +171,8 @@ class SessionController extends StateNotifier<SessionState> {
   Future<void> _localWrites = Future<void>.value();
   Future<void>? _clearing;
 
-  bool _isCurrent(int generation) => mounted && generation == _generation;
+  bool _isCurrent(int generation) =>
+      mounted && generation == _generation && _clearing == null;
 
   void _requireCurrent(int generation) {
     if (!_isCurrent(generation)) throw const AuthFailure('Сессия изменена');
@@ -534,6 +535,7 @@ class SessionController extends StateNotifier<SessionState> {
   }
 
   Future<String?> refreshAccessToken() {
+    if (_clearing != null) return Future<String?>.value();
     final existing = _refreshInFlight;
     if (existing != null) {
       return existing;
@@ -650,6 +652,11 @@ class SessionController extends StateNotifier<SessionState> {
   Future<void> clearSession({bool sessionExpired = false}) {
     final pending = _clearing;
     if (pending != null) return pending;
+    // Publish the barrier before notifying listeners. Even a reentrant refresh
+    // must not read the previous account's token while deletion is pending.
+    final completion = Completer<void>();
+    final future = completion.future;
+    _clearing = future;
     final previous = state;
     ++_generation;
     _refreshInFlight = null;
@@ -659,16 +666,23 @@ class SessionController extends StateNotifier<SessionState> {
     } on Object {
       /* Local sign-out must proceed. */
     }
-    // Remove the in-memory identity before any storage/network await.
     state = SessionState(
       isHydrated: true,
       sessionExpiredNotice: sessionExpired,
     );
-    final future = _clearLocalSession();
-    _clearing = future;
-    return future.whenComplete(() {
-      if (identical(_clearing, future)) _clearing = null;
-    });
+    unawaited(_finishClearSession(completion));
+    return future;
+  }
+
+  Future<void> _finishClearSession(Completer<void> completion) async {
+    try {
+      await _clearLocalSession();
+      _clearing = null;
+      completion.complete();
+    } on Object catch (error, stack) {
+      _clearing = null;
+      completion.completeError(error, stack);
+    }
   }
 
   Future<void> _clearLocalSession() async {
