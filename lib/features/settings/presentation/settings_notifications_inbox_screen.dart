@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tourism_mobile/core/design/app_colors.dart';
 import 'package:tourism_mobile/core/design/app_iconography.dart';
-import 'package:tourism_mobile/core/design/app_radii.dart';
 import 'package:tourism_mobile/core/design/app_shadows.dart';
 import 'package:tourism_mobile/core/design/app_typography.dart';
 import 'package:tourism_mobile/core/design/components/app_list_skeleton.dart';
@@ -17,6 +16,24 @@ import 'package:tourism_mobile/core/notifications/notification_target.dart';
 import 'package:tourism_mobile/features/routes/application/route_reviews_providers.dart';
 import 'package:tourism_mobile/features/settings/application/notifications_inbox_provider.dart';
 import 'package:tourism_mobile/features/settings/presentation/settings_widgets.dart';
+
+const _inboxCardRadius = 16.0;
+
+abstract final class _InboxType {
+  static final heading = AppTypography.settingsSectionTitle.copyWith(
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0.25,
+  );
+  static final title = AppTypography.settingsRowTitle.copyWith(
+    fontSize: 14,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0.2,
+  );
+  static final body = AppTypography.settingsRowSubtitle.copyWith(
+    fontSize: 12,
+    letterSpacing: 0,
+  );
+}
 
 /// Server-backed inbox (in-app). System push (FCM) is deferred.
 class SettingsNotificationsInboxScreen extends ConsumerWidget {
@@ -31,6 +48,7 @@ class SettingsNotificationsInboxScreen extends ConsumerWidget {
 
     return SettingsScaffold(
       title: 'Мои уведомления:',
+      titleStyle: _InboxType.heading,
       showSave: true,
       onSave: () {
         unawaited(ref.read(notificationsInboxProvider.notifier).markAllRead());
@@ -60,10 +78,7 @@ class SettingsNotificationsInboxScreen extends ConsumerWidget {
           error: (_, _) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Не удалось загрузить уведомления',
-                style: AppTypography.settingsRowSubtitle,
-              ),
+              Text('Не удалось загрузить уведомления', style: _InboxType.body),
               TextButton(
                 onPressed: () =>
                     ref.read(notificationsInboxProvider.notifier).refresh(),
@@ -92,11 +107,11 @@ class SettingsNotificationsInboxScreen extends ConsumerWidget {
                     onDelete: () => _deleteOne(ref, item),
                   );
             if (items.isEmpty) {
-              return const Padding(
-                padding: EdgeInsets.only(top: 12),
+              return Padding(
+                padding: const EdgeInsets.only(top: 12),
                 child: Text(
                   'У вас нет новых уведомлений',
-                  style: AppTypography.settingsRowSubtitle,
+                  style: _InboxType.body,
                 ),
               );
             }
@@ -104,12 +119,7 @@ class SettingsNotificationsInboxScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (unread.isNotEmpty) ...[
-                  Text(
-                    'Новые уведомления:',
-                    style: AppTypography.settingsRowTitle.copyWith(
-                      fontSize: 15,
-                    ),
-                  ),
+                  Text('Новые уведомления:', style: _InboxType.title),
                   const SizedBox(height: 12),
                   for (var i = 0; i < unread.length; i++) ...[
                     if (i > 0) const SizedBox(height: SettingsMetrics.rowGap),
@@ -119,16 +129,10 @@ class SettingsNotificationsInboxScreen extends ConsumerWidget {
                   const SettingsHairline(),
                   const SizedBox(height: 18),
                 ],
-                Text(
-                  'Прочитанные:',
-                  style: AppTypography.settingsRowTitle.copyWith(fontSize: 15),
-                ),
+                Text('Прочитанные:', style: _InboxType.title),
                 const SizedBox(height: 12),
                 if (read.isEmpty)
-                  const Text(
-                    'Пока пусто',
-                    style: AppTypography.settingsRowSubtitle,
-                  )
+                  Text('Пока пусто', style: _InboxType.body)
                 else
                   for (var i = 0; i < read.length; i++) ...[
                     if (i > 0) const SizedBox(height: SettingsMetrics.rowGap),
@@ -223,7 +227,7 @@ class _InboxTile extends StatelessWidget {
     );
     final initial = name.isEmpty ? '?' : String.fromCharCode(name.runes.first);
 
-    final radius = BorderRadius.circular(AppRadii.settingsTile);
+    final radius = BorderRadius.circular(_inboxCardRadius);
     final tile = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
@@ -243,16 +247,20 @@ class _InboxTile extends StatelessWidget {
           child: SizedBox(
             height: SettingsMetrics.rowHeight,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.only(
+                left: 14,
+                right: onDelete == null ? 16 : 0,
+              ),
               child: Row(
                 children: [
                   CircleAvatar(
                     radius: 18,
-                    backgroundColor: const Color(0xFFE5E5EA),
+                    backgroundColor: const Color(0xFFE5E5E5),
                     child: Text(
                       initial.toUpperCase(),
                       style: AppTypography.settingsRowTitle.copyWith(
                         fontSize: 14,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -266,14 +274,14 @@ class _InboxTile extends StatelessWidget {
                           name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTypography.settingsRowTitle,
+                          style: _InboxType.title,
                         ),
                         const SizedBox(height: 2),
                         Text(
                           body,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTypography.settingsRowSubtitle,
+                          style: _InboxType.body,
                         ),
                       ],
                     ),
@@ -287,11 +295,7 @@ class _InboxTile extends StatelessWidget {
                         height: 48,
                       ),
                       onPressed: onDelete,
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        size: 26,
-                        color: AppColors.primaryInk,
-                      ),
+                      icon: const _InboxCross(color: AppColors.primaryInk),
                     )
                   else
                     const Icon(Icons.chevron_right_rounded, size: 20),
@@ -317,6 +321,47 @@ class _InboxTile extends StatelessWidget {
       ),
     );
   }
+}
+
+class _InboxCross extends StatelessWidget {
+  const _InboxCross({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size.square(18),
+    painter: _InboxCrossPainter(color),
+  );
+}
+
+class _InboxCrossPainter extends CustomPainter {
+  const _InboxCrossPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const inset = 2.0;
+    final stroke = Paint()
+      ..color = color
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+      const Offset(inset, inset),
+      Offset(size.width - inset, size.height - inset),
+      stroke,
+    );
+    canvas.drawLine(
+      Offset(size.width - inset, inset),
+      Offset(inset, size.height - inset),
+      stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_InboxCrossPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 /// Swipe left to delete. The red plate is not a full-size background under
@@ -383,11 +428,13 @@ class _SwipeToDeleteState extends State<_SwipeToDelete> {
                   // mockup of a card swiped all the way.
                   child: const ClipRect(
                     child: OverflowBox(
-                      maxWidth: double.infinity,
-                      child: Icon(
-                        Icons.delete_outline_rounded,
-                        size: 30,
-                        color: Colors.white,
+                      minWidth: 24,
+                      maxWidth: 24,
+                      minHeight: 24,
+                      maxHeight: 24,
+                      child: AppAssetIcon(
+                        AppIconography.editorBlockDelete,
+                        size: 24,
                       ),
                     ),
                   ),
@@ -551,8 +598,9 @@ class _ClearChip extends StatelessWidget {
       style: TextButton.styleFrom(
         backgroundColor: const Color(0xFFEDEDED),
         foregroundColor: AppColors.primaryInk,
-        minimumSize: const Size(0, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 18),
+        minimumSize: const Size(0, 28),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         shape: const StadiumBorder(),
         textStyle: const TextStyle(
           fontFamily: AppFonts.rubik,
@@ -627,11 +675,12 @@ class _PendingDeleteTileState extends State<_PendingDeleteTile> {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(AppRadii.settingsTile);
+    final radius = BorderRadius.circular(_inboxCardRadius);
     return Container(
       height: SettingsMetrics.rowHeight,
       decoration: BoxDecoration(
         color: _PendingDeleteTile.plate,
+        boxShadow: AppShadows.settingsTile,
         borderRadius: radius,
       ),
       padding: const EdgeInsets.only(left: 16),
@@ -642,14 +691,11 @@ class _PendingDeleteTileState extends State<_PendingDeleteTile> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Удалить уведомление?',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: AppFonts.rubik,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                  style: _InboxType.title.copyWith(
                     color: _PendingDeleteTile.red,
                   ),
                 ),
@@ -658,9 +704,7 @@ class _PendingDeleteTileState extends State<_PendingDeleteTile> {
                   'Автоматическое удаление через $_secondsLeftс',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: AppFonts.rubik,
-                    fontSize: 13,
+                  style: _InboxType.body.copyWith(
                     color: _PendingDeleteTile.red.withValues(alpha: 0.75),
                   ),
                 ),
@@ -669,13 +713,9 @@ class _PendingDeleteTileState extends State<_PendingDeleteTile> {
           ),
           IconButton(
             tooltip: 'Не удалять',
-            constraints: const BoxConstraints.tightFor(width: 56, height: 56),
+            constraints: const BoxConstraints.tightFor(width: 48, height: 56),
             onPressed: widget.onUndo,
-            icon: const Icon(
-              Icons.close_rounded,
-              size: 26,
-              color: _PendingDeleteTile.red,
-            ),
+            icon: const _InboxCross(color: _PendingDeleteTile.red),
           ),
         ],
       ),

@@ -1,9 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:tourism_mobile/core/config/app_config.dart';
 import 'package:tourism_mobile/core/design/app_colors.dart';
 import 'package:tourism_mobile/core/design/app_typography.dart';
 import 'package:tourism_mobile/core/theme/app_images.dart';
+import 'package:tourism_mobile/features/route_execution/application/location_sharing.dart';
+import 'package:tourism_mobile/features/route_execution/application/route_start_block.dart';
+import 'package:tourism_mobile/features/routes/application/routes_providers.dart';
 import 'package:tourism_mobile/features/routes/domain/route.dart';
 import 'package:tourism_mobile/features/routes/presentation/widgets/route_hero_card.dart'
     show formatDistanceKm, routeDifficultyLabel;
@@ -13,6 +20,78 @@ const _pillInk = Color(0xFF212121);
 const _pillOutline = Color(0xFFD7D7D7);
 const _muted = Color(0xFF646464);
 const _chipFill = Color(0xFFF3F3F3);
+
+/// A one-use, in-memory approval. URLs cannot create or replay this value.
+/// It is bound to the exact route and optional companion group.
+class RouteStartApproval {
+  RouteStartApproval._(this.routeId, this.companionGroupId);
+
+  final String routeId;
+  final String? companionGroupId;
+  bool _used = false;
+
+  bool consume(String routeId, String? companionGroupId) {
+    if (_used ||
+        this.routeId != routeId ||
+        this.companionGroupId != companionGroupId) {
+      return false;
+    }
+    _used = true;
+    return true;
+  }
+}
+
+Future<RouteStartApproval?> requestRouteStartApproval(
+  BuildContext context, {
+  required AppConfig config,
+  required String routeId,
+  RouteDetail? route,
+  String? companionGroupId,
+}) async {
+  final confirmed = await showStartRouteSheet(
+    context,
+    config: config,
+    route: route,
+  );
+  return confirmed ? RouteStartApproval._(routeId, companionGroupId) : null;
+}
+
+/// Shared details-button action, including the beta standalone details screen.
+/// Passing a typed approval prevents a second prompt at the execution boundary.
+class RouteStartAction {
+  bool _inProgress = false;
+
+  Future<void> start(
+    BuildContext context,
+    WidgetRef ref,
+    String routeId, {
+    double? locationActionHeight,
+  }) async {
+    if (_inProgress) return;
+    _inProgress = true;
+    try {
+      await explainLocationOnce(
+        context,
+        ref,
+        actionHeight: locationActionHeight,
+      );
+      if (!context.mounted) return;
+      RouteStartApproval? approval;
+      if (ref.read(routeStartBlockedUntilProvider).valueOrNull == null) {
+        approval = await requestRouteStartApproval(
+          context,
+          config: ref.read(appConfigProvider),
+          routeId: routeId,
+          route: ref.read(routeDetailProvider(routeId)).valueOrNull,
+        );
+        if (approval == null || !context.mounted) return;
+      }
+      unawaited(context.push('/routes/$routeId/execution', extra: approval));
+    } finally {
+      _inProgress = false;
+    }
+  }
+}
 
 /// «Start this route?» before the run screen opens (FRONTEND-45): a stray
 /// tap on «Пройти маршрут» no longer starts a run. True only on «Запустить».

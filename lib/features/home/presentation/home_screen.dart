@@ -392,7 +392,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required double topInset,
     required bool searchActive,
   }) {
-    final articlesAsync = ref.watch(homeArticlesProvider);
+    final viewer = ref.watch(homeArticlesViewerProvider);
+    final articlesAsync = ref.watch(homeArticlesProvider(viewer));
     return articlesAsync.when(
       skipLoadingOnReload: true,
       skipLoadingOnRefresh: true,

@@ -27,6 +27,14 @@ import 'package:tourism_mobile/features/places/application/places_providers.dart
 import 'package:tourism_mobile/features/routes/application/routes_providers.dart';
 import 'package:tourism_mobile/routing/app_router.dart';
 
+typedef _ReactionKey = ({String articleId, bool isLike});
+
+final _reactionPendingProvider = StateProvider.autoDispose
+    .family<bool, _ReactionKey>((ref, _) {
+      ref.watch(homeArticlesViewerProvider);
+      return false;
+    });
+
 class ArticleDetailsScreen extends ConsumerWidget {
   const ArticleDetailsScreen({
     required this.articleId,
@@ -44,7 +52,10 @@ class ArticleDetailsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final articleAsync = ref.watch(articleDetailsProvider(articleId));
+    final viewer = ref.watch(homeArticlesViewerProvider);
+    final request = (articleId: articleId, viewer: viewer);
+    final articleAsync = ref.watch(articleDetailsProvider(request));
+    final container = ProviderScope.containerOf(context, listen: false);
     final selfUserId = ref.watch(sessionProvider).userId;
     final article = articleAsync.valueOrNull;
     final canEdit =
@@ -96,18 +107,58 @@ class ArticleDetailsScreen extends ConsumerWidget {
         loading: () => const _ArticleLoadingSkeleton(),
         error: (_, _) => AppAsyncErrorView(
           message: 'Не удалось загрузить статью',
-          onRetry: () => ref.invalidate(articleDetailsProvider(articleId)),
+          onRetry: () => invalidateArticleDetails(container, request),
         ),
         data: (article) => RefreshIndicator(
           // Лайки, просмотры и комментарии живут своей жизнью, пока статья
           // открыта, — потянуть вниз должно обновлять их все.
           onRefresh: () async {
-            ref.invalidate(articleDetailsProvider(articleId));
-            ref.invalidate(articleCommentsProvider(articleId));
-            ref.invalidate(articleRelatedProvider(articleId));
-            await ref.read(articleDetailsProvider(articleId).future);
+            final likes = articleLikeOverlayProvider(articleId);
+            final bookmarks = articleSavedOverlayProvider(articleId);
+            final likePending = _reactionPendingProvider((
+              articleId: articleId,
+              isLike: true,
+            ));
+            final bookmarkPending = _reactionPendingProvider((
+              articleId: articleId,
+              isLike: false,
+            ));
+            final previousLike = container.read(likes);
+            final previousBookmark = container.read(bookmarks);
+            final couldSyncLike = !container.read(likePending);
+            final couldSyncBookmark = !container.read(bookmarkPending);
+            invalidateArticleDetails(container, request, includeSections: true);
+            try {
+              final fresh = await container.read(
+                articleDetailsProvider(request).future,
+              );
+              if (!context.mounted ||
+                  container.read(homeArticlesViewerProvider) != viewer) {
+                return;
+              }
+              if (couldSyncLike &&
+                  !container.read(likePending) &&
+                  identical(container.read(likes), previousLike)) {
+                container.read(likes.notifier).state = ArticleLikeStatus(
+                  likedByMe: fresh.likedByMe,
+                  likeCount: fresh.likeCount,
+                );
+              }
+              if (couldSyncBookmark &&
+                  !container.read(bookmarkPending) &&
+                  container.read(bookmarks) == previousBookmark) {
+                container.read(bookmarks.notifier).state = fresh.savedByMe;
+              }
+            } on Object {
+              // The provider renders its error instead of throwing from the
+              // pull-to-refresh gesture's asynchronous callback.
+            }
           },
-          child: _ArticleBody(article: article, focusCommentId: focusCommentId),
+          child: _ArticleBody(
+            key: ValueKey(request),
+            article: article,
+            focusCommentId: focusCommentId,
+          ),
         ),
       ),
     );
@@ -138,7 +189,7 @@ class _ArticleLoadingSkeleton extends StatelessWidget {
 }
 
 class _ArticleBody extends ConsumerWidget {
-  const _ArticleBody({required this.article, this.focusCommentId});
+  const _ArticleBody({super.key, required this.article, this.focusCommentId});
 
   final Article article;
   final String? focusCommentId;
@@ -156,6 +207,7 @@ class _ArticleBody extends ConsumerWidget {
       behavior: HitTestBehavior.translucent,
       onTap: () => FocusScope.of(context).unfocus(),
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         // Comments sit at the very end; a lazy list would not build the one
         // to scroll to, so with a comment to show everything is laid out.
@@ -410,6 +462,9 @@ class _ReactionsPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final overlay = ref.watch(articleLikeOverlayProvider(article.id));
+    final pending = ref.watch(
+      _reactionPendingProvider((articleId: article.id, isLike: true)),
+    );
     final likeCount = overlay?.likeCount ?? article.likeCount;
     final likedByMe = overlay?.likedByMe ?? article.likedByMe;
     // Лайкать можно только опубликованную статью: на всё остальное бэкенд
@@ -428,7 +483,7 @@ class _ReactionsPanel extends ConsumerWidget {
       child: Row(
         children: [
           InkWell(
-            onTap: canLike
+            onTap: canLike && !pending
                 ? () => unawaited(_toggleLike(context, ref, likedByMe))
                 : null,
             borderRadius: BorderRadius.circular(12),
@@ -507,6 +562,16 @@ class _ReactionsPanel extends ConsumerWidget {
     final overlayNotifier = ref.read(
       articleLikeOverlayProvider(article.id).notifier,
     );
+    final viewer = ref.read(homeArticlesViewerProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
+    bool stillCurrent() =>
+        overlayNotifier.mounted &&
+        container.read(homeArticlesViewerProvider) == viewer;
+    final pending = ref.read(
+      _reactionPendingProvider((articleId: article.id, isLike: true)).notifier,
+    );
+    if (pending.state) return;
+    pending.state = true;
     final previous = overlayNotifier.state;
     final optimisticCount = currentlyLiked
         ? (overlayNotifier.state?.likeCount ?? article.likeCount) - 1
@@ -519,17 +584,24 @@ class _ReactionsPanel extends ConsumerWidget {
       final result = await ref
           .read(articlesRepositoryProvider)
           .setLike(article.id, liked: !currentlyLiked);
+      if (!stillCurrent()) return;
       overlayNotifier.state = result;
+      invalidateArticleDetails(container, (
+        articleId: article.id,
+        viewer: viewer,
+      ));
     } on AppFailure catch (error) {
+      if (!stillCurrent()) return;
       overlayNotifier.state = previous;
-      if (context.mounted) {
-        showAppNotice(context, error.message);
-      }
+      if (context.mounted) showAppNotice(context, error.message);
     } on Object {
+      if (!stillCurrent()) return;
       overlayNotifier.state = previous;
       if (context.mounted) {
         showAppNotice(context, 'Не удалось поставить лайк');
       }
+    } finally {
+      if (pending.mounted) pending.state = false;
     }
   }
 }
@@ -544,13 +616,16 @@ class _SaveButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final overlay = ref.watch(articleSavedOverlayProvider(article.id));
+    final pending = ref.watch(
+      _reactionPendingProvider((articleId: article.id, isLike: false)),
+    );
     final saved = overlay ?? article.savedByMe;
     return Semantics(
       button: true,
       selected: saved,
       label: saved ? 'Убрать из сохранённых' : 'Сохранить статью',
       child: InkWell(
-        onTap: () => unawaited(_toggle(context, ref, saved)),
+        onTap: pending ? null : () => unawaited(_toggle(context, ref, saved)),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(4),
@@ -577,14 +652,29 @@ class _SaveButton extends ConsumerWidget {
     final overlayNotifier = ref.read(
       articleSavedOverlayProvider(article.id).notifier,
     );
+    final viewer = ref.read(homeArticlesViewerProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
+    bool stillCurrent() =>
+        overlayNotifier.mounted &&
+        container.read(homeArticlesViewerProvider) == viewer;
+    final pending = ref.read(
+      _reactionPendingProvider((articleId: article.id, isLike: false)).notifier,
+    );
+    if (pending.state) return;
+    pending.state = true;
     final previous = overlayNotifier.state;
     overlayNotifier.state = !currentlySaved;
     try {
       final result = await ref
           .read(articlesRepositoryProvider)
           .setSaved(article.id, saved: !currentlySaved);
-      overlayNotifier.state = result;
-      ref.invalidate(savedArticlesProvider);
+      if (container.read(homeArticlesViewerProvider) != viewer) return;
+      container.invalidate(savedArticlesProvider);
+      if (overlayNotifier.mounted) overlayNotifier.state = result;
+      invalidateArticleDetails(container, (
+        articleId: article.id,
+        viewer: viewer,
+      ));
       if (context.mounted) {
         showAppNotice(
           context,
@@ -592,15 +682,19 @@ class _SaveButton extends ConsumerWidget {
         );
       }
     } on AppFailure catch (error) {
+      if (!stillCurrent()) return;
       overlayNotifier.state = previous;
       if (context.mounted) {
         showAppNotice(context, error.message);
       }
     } on Object {
+      if (!stillCurrent()) return;
       overlayNotifier.state = previous;
       if (context.mounted) {
         showAppNotice(context, 'Не удалось сохранить статью');
       }
+    } finally {
+      if (pending.mounted) pending.state = false;
     }
   }
 }
@@ -613,7 +707,10 @@ class _RelatedArticlesSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final page = ref.watch(articleRelatedProvider(articleId));
+    final viewer = ref.watch(homeArticlesViewerProvider);
+    final page = ref.watch(
+      articleRelatedProvider((articleId: articleId, viewer: viewer)),
+    );
     final related = page.valueOrNull?.items;
     if (page.isLoading && page.valueOrNull == null) {
       // Заголовок не рисуем: пока неизвестно, есть ли вообще похожие статьи,

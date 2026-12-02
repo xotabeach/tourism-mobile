@@ -31,6 +31,7 @@ import 'package:tourism_mobile/features/route_execution/presentation/mark_confir
 import 'package:tourism_mobile/features/route_execution/presentation/route_execution_summary_screen.dart';
 import 'package:tourism_mobile/features/route_execution/presentation/run_confirm_dialogs.dart';
 import 'package:tourism_mobile/features/route_execution/presentation/skip_stop_sheet.dart';
+import 'package:tourism_mobile/features/route_execution/presentation/start_route_sheet.dart';
 import 'package:tourism_mobile/features/route_execution/presentation/stop_card_sheet.dart';
 import 'package:tourism_mobile/features/route_execution/presentation/widgets/active_leg_card.dart';
 import 'package:tourism_mobile/features/route_execution/presentation/widgets/execution_actions.dart';
@@ -49,11 +50,14 @@ class RouteExecutionScreen extends ConsumerStatefulWidget {
   const RouteExecutionScreen({
     required this.routeId,
     this.openOnly = false,
+    this.startApproval,
     this.companionGroupId,
     super.key,
   });
 
   final String routeId;
+
+  final RouteStartApproval? startApproval;
 
   /// Started from a group of companions: the run joins that group (11b).
   final String? companionGroupId;
@@ -81,6 +85,7 @@ class _RouteExecutionScreenState extends ConsumerState<RouteExecutionScreen> {
   // one from here).
   RouteExecution? _blockingExecution;
   var _loading = true;
+  (String, String?)? _approvedStart;
   String? _busyStopId;
   var _finishing = false;
   var _offline = false;
@@ -102,9 +107,6 @@ class _RouteExecutionScreenState extends ConsumerState<RouteExecutionScreen> {
       if (mounted && _execution?.isActive == true) setState(() {});
     });
     unawaited(_loadOrStart());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_explainLocation());
-    });
   }
 
   // Kept from build: ref is off limits in dispose.
@@ -159,6 +161,41 @@ class _RouteExecutionScreenState extends ConsumerState<RouteExecutionScreen> {
     return confirmed;
   }
 
+  Future<bool> _ensureStartApproved() async {
+    final target = (widget.routeId, widget.companionGroupId);
+    if (_approvedStart == target) return true;
+    if (widget.startApproval?.consume(target.$1, target.$2) == true) {
+      _approvedStart = target;
+      return true;
+    }
+    if (!mounted) return false;
+    final approval = await requestRouteStartApproval(
+      context,
+      config: ref.read(appConfigProvider),
+      routeId: widget.routeId,
+      companionGroupId: widget.companionGroupId,
+      route: ref.read(routeDetailProvider(widget.routeId)).valueOrNull,
+    );
+    if (!mounted || target != (widget.routeId, widget.companionGroupId)) {
+      return false;
+    }
+    if (approval == null) {
+      final router = GoRouter.maybeOf(context);
+      if (router?.canPop() == true) {
+        router!.pop();
+      } else {
+        setState(() {
+          _loading = false;
+          _error = 'Начало маршрута отменено';
+        });
+      }
+      return false;
+    }
+    if (!approval.consume(target.$1, target.$2)) return false;
+    _approvedStart = target;
+    return true;
+  }
+
   Future<void> _loadOrStart() async {
     final coordinator = ref.read(routeExecutionOfflineCoordinatorProvider);
     final store = ref.read(routeExecutionOfflineStoreProvider);
@@ -188,6 +225,7 @@ class _RouteExecutionScreenState extends ConsumerState<RouteExecutionScreen> {
       if (widget.openOnly && !ownRun) {
         throw const _RunAlreadyOver();
       }
+      if (!ownRun && !await _ensureStartApproved()) return;
       final fetched = active?.routeId == widget.routeId
           ? active!
           : await repository.start(
@@ -321,6 +359,7 @@ class _RouteExecutionScreenState extends ConsumerState<RouteExecutionScreen> {
             });
             return;
           }
+          if (!await _ensureStartApproved()) return;
           final execution = await ref
               .read(routeExecutionOfflineCoordinatorProvider)
               .startOffline(
@@ -343,6 +382,14 @@ class _RouteExecutionScreenState extends ConsumerState<RouteExecutionScreen> {
         _loading = false;
         _error = executionErrorText(error);
       });
+    } finally {
+      // Do not open a second permission dialog while an untrusted entry is
+      // still waiting for the route-start confirmation.
+      if (mounted && _execution != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_explainLocation());
+        });
+      }
     }
   }
 

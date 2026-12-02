@@ -9,11 +9,15 @@ import 'package:tourism_mobile/core/design/app_expert_style.dart';
 import 'package:tourism_mobile/core/design/app_radii.dart';
 import 'package:tourism_mobile/core/design/app_typography.dart';
 import 'package:tourism_mobile/core/design/components/app_list_skeleton.dart';
+import 'package:tourism_mobile/core/design/components/catalog_badge.dart';
+import 'package:tourism_mobile/core/format/rating_format.dart';
 import 'package:tourism_mobile/core/theme/app_images.dart';
 import 'package:tourism_mobile/features/companions/presentation/user_avatar.dart';
 import 'package:tourism_mobile/features/places/domain/place.dart';
 import 'package:tourism_mobile/features/profile/data/public_profile_repository.dart';
 import 'package:tourism_mobile/features/routes/domain/route.dart';
+import 'package:tourism_mobile/features/routes/presentation/widgets/route_hero_card.dart'
+    show routeBadgeLabel;
 import 'package:tourism_mobile/features/search/application/universal_search_provider.dart';
 
 class UniversalSearchPanel extends ConsumerWidget {
@@ -188,6 +192,8 @@ class DiscoveryRouteCard extends ConsumerWidget {
       ),
       title: route.name,
       subtitle: route.authorLabel ?? 'Маршрут Крыма',
+      badgeLabel: routeBadgeLabel(route.badge),
+      rating: route.ratingAverage,
     );
   }
 }
@@ -222,6 +228,7 @@ class DiscoveryPlaceCard extends StatelessWidget {
       ),
       title: place.name,
       subtitle: category,
+      badgeLabel: place.badge == 'popular' ? 'Популярное' : null,
     );
   }
 }
@@ -236,6 +243,8 @@ class _DiscoveryCardShell extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.badgeLabel,
+    this.rating,
   });
 
   final double height;
@@ -246,9 +255,12 @@ class _DiscoveryCardShell extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final String? badgeLabel;
+  final double? rating;
 
   @override
   Widget build(BuildContext context) {
+    final badge = badgeLabel;
     final foreground = hasImage ? Colors.white : AppColors.primaryInk;
     final secondary = hasImage
         ? Colors.white.withValues(alpha: 0.84)
@@ -265,18 +277,21 @@ class _DiscoveryCardShell extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
-            child: SizedBox(
-              height: height,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: height),
               child: Stack(
-                fit: StackFit.expand,
+                fit: StackFit.passthrough,
                 children: [
-                  background,
+                  Positioned.fill(child: background),
                   if (hasImage)
-                    const DecoratedBox(
-                      decoration: BoxDecoration(color: Color(0x52000000)),
+                    const Positioned.fill(
+                      child: ColoredBox(color: Color(0x52000000)),
                     ),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     child: Row(
                       children: [
                         AppExpertFrame(
@@ -295,7 +310,7 @@ class _DiscoveryCardShell extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
@@ -327,6 +342,27 @@ class _DiscoveryCardShell extends StatelessWidget {
                                 style: AppTypography.settingsRowSubtitle
                                     .copyWith(color: secondary, fontSize: 13),
                               ),
+                              if (badge != null) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    if (rating != null) ...[
+                                      const Icon(
+                                        Icons.star_rounded,
+                                        color: AppColors.rating,
+                                        size: 16,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        formatRatingAverage(rating),
+                                        style: TextStyle(color: foreground),
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    Flexible(child: CatalogBadge(label: badge)),
+                                  ],
+                                ),
+                              ],
                             ],
                           ),
                         ),

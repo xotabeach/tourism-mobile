@@ -1,4 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tourism_mobile/core/network/connectivity_provider.dart';
+
+const catalogReadCacheTtl = Duration(minutes: 30);
+const personalReadCacheTtl = Duration(minutes: 10);
+
+/// Expire a successful snapshot even when its tab stays mounted. Invalidating
+/// an unobserved provider drops the snapshot without fetching it in background.
+void expirePersonalSnapshot(Ref ref) {
+  Timer? timer;
+  void checkExpiry() {
+    if (ref.read(isOnlineProvider)) {
+      ref.invalidateSelf();
+    } else {
+      timer = Timer(const Duration(minutes: 1), checkExpiry);
+    }
+  }
+
+  timer = Timer(personalReadCacheTtl, checkExpiry);
+  ref.onDispose(() => timer?.cancel());
+}
 
 class _CacheEntry<V> {
   _CacheEntry(this.value, this.expiresAt);
@@ -16,6 +38,7 @@ class ApiCache<K, V> {
 
   final Duration ttl;
   final _entries = <K, _CacheEntry<V>>{};
+  int _generation = 0;
 
   V? get(K key) {
     final entry = _entries[key];
@@ -31,7 +54,25 @@ class ApiCache<K, V> {
     _entries[key] = _CacheEntry(value, DateTime.now().add(ttl));
   }
 
+  /// Loads from the source on a miss. An invalidated in-flight load may still
+  /// finish for its original caller, but it cannot restore a cleared entry.
+  Future<V> getOrLoad(
+    K key,
+    Future<V> Function() load, {
+    bool Function(V value)? shouldCache,
+  }) async {
+    final cached = get(key);
+    if (cached != null) return cached;
+    final generation = _generation;
+    final value = await load();
+    if (generation == _generation && (shouldCache?.call(value) ?? true)) {
+      set(key, value);
+    }
+    return value;
+  }
+
   void invalidate([K? key]) {
+    _generation++;
     if (key != null) {
       _entries.remove(key);
     } else {
@@ -48,6 +89,11 @@ class ApiCacheRegistry {
 
   void register(ApiCache<dynamic, dynamic> cache) {
     _caches.add(cache);
+  }
+
+  void unregister(ApiCache<dynamic, dynamic> cache) {
+    cache.invalidate();
+    _caches.remove(cache);
   }
 
   void invalidateAll() {

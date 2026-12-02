@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tourism_mobile/core/cache/api_cache.dart';
 import 'package:tourism_mobile/core/config/app_config.dart';
 import 'package:tourism_mobile/core/errors/app_failure.dart';
 import 'package:tourism_mobile/core/network/api_client.dart';
@@ -20,9 +21,11 @@ final publicProfileRepositoryProvider = Provider<PublicProfileRepository>((
   return ApiPublicProfileRepository(ref.watch(dioProvider));
 });
 
-final offlineOwnRoutesCacheProvider = Provider<OfflineOwnRoutesCache>((ref) {
-  return SharedPreferencesOfflineOwnRoutesCache();
-});
+final Provider<OfflineOwnRoutesCache> offlineOwnRoutesCacheProvider =
+    Provider<OfflineOwnRoutesCache>((ref) {
+      final id = ref.watch(sessionProvider.select((session) => session.userId));
+      return SharedPreferencesOfflineOwnRoutesCache(accountId: id ?? 'guest');
+    });
 
 /// Placeholder rank for the real-mode skeleton below — never fabricated
 /// numbers, just "we don't know yet".
@@ -81,7 +84,7 @@ final profileProvider = Provider<ProfileSnapshot>((ref) {
         ? session.displayName!.trim()
         : '',
     rank: _unknownRank,
-    coverImageAsset: AppImages.welcomeSunset,
+    coverImageAsset: AppImages.defaultProfileCover,
     avatarImageUrl: resolvedOrLocal(session.avatarUrl),
     coverImageUrl: resolvedOrLocal(session.coverUrl),
     achievementPages: const [],
@@ -98,7 +101,7 @@ final profileSubscriptionsProvider = FutureProvider<List<PublicUserProfile>>((
       PublicUserProfile(
         id: 'mock-user',
         displayName: 'Никита Можаров',
-        coverUrl: AppImages.welcomeSunset,
+        coverUrl: AppImages.defaultProfileCover,
         travelPoints: 12500,
         rankSlug: 'advanced_hiker',
         rankTitle: 'Продвинутый пешеход',
@@ -127,7 +130,17 @@ final profileSubscriptionsProvider = FutureProvider<List<PublicUserProfile>>((
       ),
     ];
   }
-  return ref.watch(publicProfileRepositoryProvider).subscriptions();
+  final viewer = ref.watch(
+    sessionProvider.select((s) => (s.userId, s.isAuthenticated)),
+  );
+  if (!viewer.$2) return const [];
+  var active = true;
+  ref.onDispose(() => active = false);
+  final result = await ref
+      .watch(publicProfileRepositoryProvider)
+      .subscriptions();
+  if (active) expirePersonalSnapshot(ref);
+  return result;
 });
 
 // Experts are excluded from the real leaderboard query (they'd dominate
@@ -137,7 +150,7 @@ const _mockLeaderboard = [
   PublicUserProfile(
     id: 'mock-user',
     displayName: 'Никита Можаров',
-    coverUrl: AppImages.welcomeSunset,
+    coverUrl: AppImages.defaultProfileCover,
     travelPoints: 12500,
     rankSlug: 'advanced_hiker',
     rankTitle: 'Продвинутый пешеход',
@@ -198,10 +211,13 @@ final userAchievementsProvider =
         return [for (final page in MockProfile.achievementPages) ...page];
       }
       final ownId = ref.watch(sessionProvider.select((s) => s.userId));
-      if (ownId == userId) {
-        return ref.watch(achievementsRepositoryProvider).list();
-      }
-      return ref.watch(publicProfileRepositoryProvider).achievements(userId);
+      var active = true;
+      ref.onDispose(() => active = false);
+      final result = await (ownId == userId
+          ? ref.watch(achievementsRepositoryProvider).list()
+          : ref.watch(publicProfileRepositoryProvider).achievements(userId));
+      if (active) expirePersonalSnapshot(ref);
+      return result;
     });
 
 ProfileRank _rankFromUser(PublicUserProfile user) {
@@ -235,7 +251,7 @@ final publicProfileProvider = FutureProvider.family<ProfileSnapshot, String>((
     return ProfileSnapshot(
       displayName: userId == 'mock-maria' ? 'Мария Крымская' : 'Путешественник',
       rank: MockProfile.rank,
-      coverImageAsset: AppImages.welcomeSunset,
+      coverImageAsset: AppImages.defaultProfileCover,
       achievementPages: MockProfile.achievementPages,
       publishedRoutes: routes.items
           .where((route) => route.ownerUserId == userId)
@@ -252,23 +268,27 @@ final publicProfileProvider = FutureProvider.family<ProfileSnapshot, String>((
   }
 
   final own = isOwn ? ref.watch(profileProvider) : null;
+  final offlineCache = isOwn ? ref.watch(offlineOwnRoutesCacheProvider) : null;
+  final profiles = ref.watch(publicProfileRepositoryProvider);
+  final routesRepo = isOwn ? ref.watch(routesRepositoryProvider) : null;
+  var active = true;
+  ref.onDispose(() => active = false);
+  final achievementsProvider = userAchievementsProvider(userId);
   try {
-    final bundle = await ref
-        .watch(publicProfileRepositoryProvider)
-        .fetch(userId);
-    final achievements = await ref.watch(
-      userAchievementsProvider(userId).future,
-    );
+    final bundle = await profiles.fetch(userId);
+    if (!active) throw const NotFoundFailure();
+    final achievements = await ref.watch(achievementsProvider.future);
     String? resolve(String? raw) => AppImages.resolveMediaUrl(config, raw);
     final rank = _rankFromUser(bundle.user);
     final achievementPages = pageUnlockedAchievements(achievements);
 
     if (isOwn) {
       final ownSnapshot = own!;
-      final ownRoutes = await ref
-          .watch(routesRepositoryProvider)
-          .listMyRoutes();
-      unawaited(ref.read(offlineOwnRoutesCacheProvider).save(ownRoutes.items));
+      if (!active) throw const NotFoundFailure();
+      final ownRoutes = await routesRepo!.listMyRoutes();
+      if (!active) throw const NotFoundFailure();
+      unawaited(offlineCache!.save(userId, ownRoutes.items));
+      expirePersonalSnapshot(ref);
       // Своё фото берём с сервера, а не из сессии. Сессия знает только то,
       // что загрузили на этом устройстве: после переустановки или входа с
       // другого телефона там пусто, и профиль показывал моковую заглушку
@@ -312,10 +332,12 @@ final publicProfileProvider = FutureProvider.family<ProfileSnapshot, String>((
       );
     }
 
+    if (!active) throw const NotFoundFailure();
+    expirePersonalSnapshot(ref);
     return ProfileSnapshot(
       displayName: bundle.user.displayName,
       rank: rank,
-      coverImageAsset: AppImages.welcomeSunset,
+      coverImageAsset: AppImages.defaultProfileCover,
       avatarImageUrl: resolve(bundle.user.avatarUrl),
       coverImageUrl: resolve(bundle.user.coverUrl),
       beanKind: bundle.user.beanKind,
@@ -344,8 +366,9 @@ final publicProfileProvider = FutureProvider.family<ProfileSnapshot, String>((
     if (own == null) {
       rethrow;
     }
-    final cachedRoutes =
-        await ref.read(offlineOwnRoutesCacheProvider).read() ?? const [];
+    if (!active) throw const NotFoundFailure();
+    final cachedRoutes = await offlineCache!.read(userId) ?? const [];
+    if (!active) throw const NotFoundFailure();
     return ProfileSnapshot(
       displayName: own.displayName,
       rank: const ProfileRank(

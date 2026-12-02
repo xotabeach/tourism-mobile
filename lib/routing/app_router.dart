@@ -24,6 +24,7 @@ import 'package:tourism_mobile/features/profile/presentation/achievements_screen
 import 'package:tourism_mobile/features/profile/presentation/profile_screen.dart';
 import 'package:tourism_mobile/features/profile/presentation/travelers_leaderboard_screen.dart';
 import 'package:tourism_mobile/features/route_execution/presentation/route_execution_screen.dart';
+import 'package:tourism_mobile/features/route_execution/presentation/start_route_sheet.dart';
 import 'package:tourism_mobile/features/route_match/domain/route_match_models.dart';
 import 'package:tourism_mobile/features/route_match/presentation/chat_history_screen.dart';
 import 'package:tourism_mobile/features/route_match/presentation/route_match_results_screen.dart';
@@ -122,6 +123,8 @@ abstract final class AppRouteNames {
   static const welcome = 'welcome';
   static const authIdentity = 'auth-identity';
   static const authOtp = 'auth-otp';
+  static const privacyPolicy = 'privacy-policy';
+  static const personalDataConsent = 'personal-data-consent';
   static const home = 'home';
   static const places = 'places';
   static const placeDetails = 'place-details';
@@ -198,8 +201,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           loc == WelcomeScreen.routePath ||
           loc == AuthIdentityScreen.routePath ||
           loc == AuthOtpScreen.routePath;
+      final onPublicLegal =
+          loc == '/privacy-policy' || loc == '/personal-data-consent';
 
-      if (!completed && !onOnboarding) {
+      if (!completed && !onOnboarding && !onPublicLegal) {
         return WelcomeScreen.routePath;
       }
       if (completed && onOnboarding) {
@@ -232,6 +237,32 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => CupertinoPage<void>(
           key: state.pageKey,
           child: const AuthOtpScreen(),
+        ),
+      ),
+      GoRoute(
+        name: AppRouteNames.privacyPolicy,
+        path: '/privacy-policy',
+        pageBuilder: (context, state) => _appTransitionPage(
+          state,
+          const Material(
+            child: SettingsLegalDocumentScreen(
+              documentId: 'privacy',
+              fallbackRoute: WelcomeScreen.routePath,
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        name: AppRouteNames.personalDataConsent,
+        path: '/personal-data-consent',
+        pageBuilder: (context, state) => _appTransitionPage(
+          state,
+          const Material(
+            child: SettingsLegalDocumentScreen(
+              documentId: 'personal-data',
+              fallbackRoute: WelcomeScreen.routePath,
+            ),
+          ),
         ),
       ),
       GoRoute(
@@ -456,6 +487,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                             key: state.pageKey,
                             child: RouteExecutionScreen(
                               routeId: routeId,
+                              startApproval: state.extra is RouteStartApproval
+                                  ? state.extra! as RouteStartApproval
+                                  : null,
                               openOnly:
                                   state.uri.queryParameters['open'] == '1',
                               companionGroupId:

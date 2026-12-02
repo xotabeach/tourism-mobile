@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -162,6 +163,67 @@ void main() {
       find.byKey(_goldenKey),
       matchesGoldenFile('goldens/route_list_card.png'),
     );
+  }, skip: _skipPixelGoldens);
+
+  testWidgets('golden rated list card with an explicit status tag', (
+    tester,
+  ) async {
+    // Attachment 124 is a cropped export. Reproduce its bounds at the 361 dp card width used by the 393 dp list.
+    // The caller supplies the tag here. RouteSummary has no completion date.
+    const scale = 806 / 361;
+    const route = RouteSummary(
+      id: 'review-reference-route',
+      name: 'Гора Чок-Сары-Кая',
+      slug: 'chok-sary-kaya',
+      shortDescription: 'Пеший маршрут у Бахчисарая',
+      stopsCount: 3,
+      distanceMeters: 8600,
+      difficulty: 'moderate',
+      transportMode: 'walk',
+      authorLabel: 'Никита',
+      authorRankTitle: 'Продвинутый пешеход',
+      coverImageUrl: AppImages.capeFiolentFog,
+      ownerUserId: 'review-reference-author',
+      authorBeanKind: 'hiker',
+      ratingAverage: 4.9,
+      ratingCount: 9,
+      badge: 'editors_choice',
+    );
+    await _pumpGolden(
+      tester,
+      const ColoredBox(
+        color: Color(0xfff7f7f7),
+        child: Stack(
+          children: [
+            Positioned(
+              left: 30 / scale,
+              top: -21 / scale,
+              width: 361,
+              child: RouteHeroCard(
+                route: route,
+                height: 660 / scale,
+                tags: ['Пройден 02.08.26'],
+              ),
+            ),
+          ],
+        ),
+      ),
+      size: const Size(833 / scale, 648 / scale),
+      devicePixelRatio: scale,
+      completedOnboarding: true,
+    );
+    final surface = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(_goldenKey),
+    );
+    final image = await surface.toImage(pixelRatio: scale);
+    try {
+      await expectLater(
+        image,
+        matchesGoldenFile('goldens/route_list_card_rated.png'),
+      );
+    } finally {
+      image.dispose();
+    }
   }, skip: _skipPixelGoldens);
 
   testWidgets('golden route slider resting', (tester) async {
@@ -476,12 +538,13 @@ Future<void> _pumpGolden(
   Widget child, {
   bool completedOnboarding = false,
   Size size = _phoneSize,
+  double devicePixelRatio = 1,
   TextScaler textScaler = TextScaler.noScaling,
   bool disableAnimations = false,
   TargetPlatform platform = TargetPlatform.android,
 }) async {
-  tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = devicePixelRatio;
+  tester.view.physicalSize = size * devicePixelRatio;
   addTearDown(() {
     tester.view.resetDevicePixelRatio();
     tester.view.resetPhysicalSize();
@@ -519,6 +582,8 @@ Future<void> _pumpGolden(
         AppImages.coastPineTwilight,
         AppImages.capeFiolentFog,
         AppImages.coastalBayHills,
+        AppIconography.chatCardLocality,
+        AppIconography.chatCardDistance,
       ])
         precacheImage(AssetImage(asset), context),
     ]);
@@ -529,6 +594,7 @@ Future<void> _pumpGolden(
 
 Future<void> _loadGoldenFonts() async {
   final loader = FontLoader('Rubik')
+    ..addFont(rootBundle.load('assets/fonts/Rubik-Light.ttf'))
     ..addFont(rootBundle.load('assets/fonts/Rubik-Regular.ttf'))
     ..addFont(rootBundle.load('assets/fonts/Rubik-Medium.ttf'))
     ..addFont(rootBundle.load('assets/fonts/Rubik-SemiBold.ttf'))
