@@ -81,7 +81,7 @@ void main() {
     repo.calls.clear();
     await tester.pumpWidget(_app(const InvitePrivacyScreen(), repo));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Разблокировать'));
+    await tester.tap(find.byTooltip('Разблокировать Путешественник'));
     await tester.pumpAndSettle();
     expect(repo.calls, ['unblock:anna']);
     expect(find.text('Никого нет'), findsOneWidget);

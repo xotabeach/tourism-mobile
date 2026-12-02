@@ -189,6 +189,11 @@ class _AuthIdentityScreenState extends ConsumerState<AuthIdentityScreen> {
                   label: 'Продолжить',
                   onPressed: _submitting ? null : _continue,
                 ),
+                TextButton(
+                  onPressed: () =>
+                      context.pushNamed(AppRouteNames.privacyPolicy),
+                  child: const Text('Политика конфиденциальности'),
+                ),
                 const Spacer(),
               ],
             ),

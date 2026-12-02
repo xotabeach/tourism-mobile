@@ -2,12 +2,18 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tourism_mobile/features/places/data/place_view_reporter.dart';
 import 'package:tourism_mobile/features/places/domain/place.dart';
+import 'package:tourism_mobile/features/places/presentation/widgets/place_hero_card.dart';
 import 'package:tourism_mobile/features/routes/domain/route.dart';
 import 'package:tourism_mobile/features/routes/presentation/widgets/route_hero_card.dart';
+import 'package:tourism_mobile/features/search/presentation/universal_search_panel.dart';
+
+import '../support/test_overrides.dart';
 
 // Spec 19: the server marks popular places and routes and editorial routes
 // with a badge, and learns about opened place cards from the app.
@@ -30,7 +36,7 @@ class _Adapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-Map<String, dynamic> _routeJson({String? badge}) => {
+Map<String, dynamic> _routeJson({String? badge, double? rating}) => {
   'id': 'r1',
   'name': 'Тропа',
   'slug': 'tropa',
@@ -38,6 +44,7 @@ Map<String, dynamic> _routeJson({String? badge}) => {
   'stops_count': 3,
   'transport_mode': 'walk',
   'difficulty': 'moderate',
+  'rating_average': ?rating,
   'badge': ?badge,
 };
 
@@ -54,14 +61,55 @@ Map<String, dynamic> _placeJson({String? badge}) => {
 
 void main() {
   group('badge on a route', () {
-    test('is the first chip of the card', () {
+    test('is separate from the route tags', () {
       final popular = RouteSummary.fromJson(_routeJson(badge: 'popular'));
       final editorial = RouteSummary.fromJson(
         _routeJson(badge: 'editors_choice'),
       );
 
-      expect(routeTagLabels(popular).first, 'Популярное');
-      expect(routeTagLabels(editorial).first, 'Выбор редакции');
+      expect(routeBadgeLabel(popular.badge), 'Популярное');
+      expect(routeBadgeLabel(editorial.badge), 'Выбор редакции');
+      expect(routeTagLabels(popular), routeTagLabels(editorial));
+      expect(routeTagLabels(popular).first, 'Пешком');
+    });
+
+    testWidgets('sits right of the rating and takes its place without one', (
+      tester,
+    ) async {
+      Future<void> pumpCard(double? rating) => tester.pumpWidget(
+        ProviderScope(
+          overrides: testSessionOverrides(),
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 280,
+                  child: RouteHeroCard(
+                    route: RouteSummary.fromJson(
+                      _routeJson(badge: 'editors_choice', rating: rating),
+                    ),
+                    height: 220,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final badge = find.text('Выбор редакции');
+      final rating = find.byIcon(Icons.star_rounded);
+      await pumpCard(4.5);
+      final ratedBadge = tester.getCenter(badge);
+      final star = tester.getCenter(rating);
+      expect(ratedBadge.dx, greaterThan(star.dx));
+      expect(ratedBadge.dy, closeTo(star.dy, 1));
+
+      await pumpCard(null);
+      expect(rating, findsNothing);
+      expect(badge, findsOneWidget);
+      expect(tester.getCenter(badge).dx, lessThan(ratedBadge.dx));
+      expect(tester.takeException(), isNull);
     });
 
     test('is absent for no badge and for a value this build does not know', () {
@@ -85,6 +133,76 @@ void main() {
 
     expect(detail.badge, 'popular');
     expect(PlaceSummary.fromJson(_placeJson()).badge, isNull);
+  });
+
+  testWidgets('a compact place card shows its popularity badge', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: testSessionOverrides(),
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 280,
+                child: PlaceHeroCard(
+                  place: PlaceSummary.fromJson(_placeJson(badge: 'popular')),
+                  height: 220,
+                  interactive: false,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Популярное'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('search cards retain their badges with large text', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: testSessionOverrides(),
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 280,
+                child: Column(
+                  children: [
+                    DiscoveryRouteCard(
+                      route: RouteSummary.fromJson(
+                        _routeJson(badge: 'editors_choice', rating: 4.5),
+                      ),
+                      onTap: () {},
+                    ),
+                    DiscoveryPlaceCard(
+                      place: PlaceSummary.fromJson(
+                        _placeJson(badge: 'popular'),
+                      ),
+                      onTap: () {},
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Выбор редакции'), findsOneWidget);
+    expect(find.text('Популярное'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   group('place view reporter', () {

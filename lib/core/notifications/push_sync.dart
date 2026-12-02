@@ -8,56 +8,55 @@ import 'package:go_router/go_router.dart';
 import 'package:tourism_mobile/core/notifications/app_push.dart';
 import 'package:tourism_mobile/core/notifications/device_token_repository.dart';
 import 'package:tourism_mobile/core/notifications/notification_target.dart';
+import 'package:tourism_mobile/core/notifications/push_registration_lifecycle.dart';
 import 'package:tourism_mobile/features/onboarding/application/session_provider.dart';
 
-var _tokenRefreshBound = false;
+final pushRegistrationLifecycleProvider = Provider<PushRegistrationLifecycle>((
+  ref,
+) {
+  final repo = ref.watch(deviceTokenRepositoryProvider);
+  final platform = Platform.isIOS ? 'ios' : 'android';
+  final lifecycle = PushRegistrationLifecycle(
+    currentAccount: () {
+      final session = ref.read(sessionProvider);
+      final id = session.userId;
+      final token = session.accessToken;
+      if (!session.isAuthenticated || id == null || token == null) return null;
+      return PushAccount(
+        userId: id,
+        accessToken: token,
+        enabled: session.notifyPushEnabled,
+      );
+    },
+    enableAndGetToken: AppPush.enableAndGetToken,
+    currentToken: AppPush.currentToken,
+    disableAndDeleteToken: AppPush.disableAndDeleteToken,
+    tokenRefresh: () => AppPush.onTokenRefresh,
+    register: (token, accessToken) => repo.register(
+      token: token,
+      platform: platform,
+      accessToken: accessToken,
+    ),
+    unregister: (token, accessToken) =>
+        repo.unregister(token, accessToken: accessToken),
+  );
+  ref.onDispose(lifecycle.dispose);
+  return lifecycle;
+});
 
-/// Sync FCM token with backend when the user enables push (and Firebase is configured).
-///
-/// Returns `true` when push is considered active after the call (token registered
-/// on enable, or successfully disabled). Returns `false` when enable failed
-/// (typically OS permission denied).
+/// Registration follows the currently authenticated account and its consent.
 Future<bool> syncPushRegistration(
   WidgetRef ref, {
   required bool enabled,
 }) async {
-  if (!AppPush.isConfigured || kIsWeb) {
-    return enabled;
-  }
-  if (!AppPush.isReady) {
-    // Firebase not bootstrapped yet (widget tests / early frame).
-    return false;
-  }
-  final session = ref.read(sessionProvider);
-  if (!session.isAuthenticated) {
-    return false;
-  }
-  final repo = ref.read(deviceTokenRepositoryProvider);
-  final platform = Platform.isIOS ? 'ios' : 'android';
+  if (!AppPush.isConfigured || kIsWeb) return enabled;
+  if (!AppPush.isReady) return false;
+  final lifecycle = ref.read(pushRegistrationLifecycleProvider);
   if (!enabled) {
-    try {
-      final existing = await FirebaseMessaging.instance.getToken();
-      if (existing != null && existing.isNotEmpty) {
-        await repo.unregister(existing);
-      }
-    } on Object {
-      // Best-effort cleanup; local preference already flipped off.
-    }
-    await AppPush.disableAutoInit();
+    lifecycle.stop(accessToken: ref.read(sessionProvider).accessToken);
     return true;
   }
-  final token = await AppPush.enableAndGetToken();
-  if (token == null || token.isEmpty) {
-    return false;
-  }
-  await repo.register(token: token, platform: platform);
-  if (!_tokenRefreshBound) {
-    _tokenRefreshBound = true;
-    AppPush.onTokenRefresh.listen((next) {
-      unawaited(repo.register(token: next, platform: platform));
-    });
-  }
-  return true;
+  return lifecycle.enable();
 }
 
 /// Call after session hydrate / login when push prefs are already on.

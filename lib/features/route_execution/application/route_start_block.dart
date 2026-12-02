@@ -54,9 +54,7 @@ final routeStartBlockedUntilProvider = FutureProvider.autoDispose<DateTime?>((
 
 /// "через 40 мин (14:30)" in the device's time zone.
 String describeBlockedUntil(DateTime until, DateTime now) {
-  final local = until.toLocal();
-  final clock =
-      '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  final clock = _localClock(until);
   final remaining = until.difference(now);
   if (remaining.inMinutes < 1) return 'совсем скоро (в $clock)';
   final minutes = remaining.inMinutes;
@@ -66,6 +64,24 @@ String describeBlockedUntil(DateTime until, DateTime now) {
       ? '${(minutes / 60).ceil()} ч'
       : '${(minutes / 60 / 24).ceil()} дн';
   return 'через $span (в $clock)';
+}
+
+String routeStartLabel(DateTime? blockedUntil, DateTime now) {
+  return blockedUntil == null
+      ? 'Пройти маршрут'
+      : 'Прохождение временно недоступно:\n'
+            '${describeBlockedUntil(blockedUntil, now)}';
+}
+
+String? routeStartSemanticsLabel(DateTime? blockedUntil) {
+  return blockedUntil == null
+      ? null
+      : 'Недоступно до ${_localClock(blockedUntil)}, нажмите для проверки';
+}
+
+String _localClock(DateTime until) {
+  final local = until.toLocal();
+  return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
 }
 
 String blockedStartMessage(DateTime? until, DateTime now) {

@@ -8,9 +8,9 @@ import 'package:tourism_mobile/features/routes/domain/route.dart';
 /// something to show offline. Same versioned-JSON convention as
 /// SharedPreferencesOfflineRouteStore.
 abstract interface class OfflineOwnRoutesCache {
-  Future<List<RouteSummary>?> read();
+  Future<List<RouteSummary>?> read(String ownerId);
 
-  Future<void> save(List<RouteSummary> routes);
+  Future<void> save(String ownerId, List<RouteSummary> routes);
 
   Future<void> clear();
 }
@@ -19,10 +19,12 @@ final class SharedPreferencesOfflineOwnRoutesCache
     implements OfflineOwnRoutesCache {
   SharedPreferencesOfflineOwnRoutesCache({
     Future<SharedPreferences> Function()? loader,
+    this.accountId = 'legacy',
   }) : _loader = loader ?? SharedPreferences.getInstance;
 
-  static const _key = 'crimeatrip.profile.own_routes_cache';
-  static const _version = 1;
+  final String accountId;
+  String get _key => 'crimeatrip.profile.own_routes_cache.$accountId';
+  static const _version = 2;
 
   final Future<SharedPreferences> Function() _loader;
   Future<SharedPreferences>? _prefsFuture;
@@ -30,7 +32,7 @@ final class SharedPreferencesOfflineOwnRoutesCache
   Future<SharedPreferences> get _prefs async => _prefsFuture ??= _loader();
 
   @override
-  Future<List<RouteSummary>?> read() async {
+  Future<List<RouteSummary>?> read(String ownerId) async {
     final prefs = await _prefs;
     final raw = prefs.getString(_key);
     if (raw == null) {
@@ -38,7 +40,9 @@ final class SharedPreferencesOfflineOwnRoutesCache
     }
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is! Map<String, dynamic> || decoded['version'] != _version) {
+      if (decoded is! Map<String, dynamic> ||
+          decoded['version'] != _version ||
+          decoded['owner_id'] != ownerId) {
         return null;
       }
       final items = decoded['items'];
@@ -55,12 +59,13 @@ final class SharedPreferencesOfflineOwnRoutesCache
   }
 
   @override
-  Future<void> save(List<RouteSummary> routes) async {
+  Future<void> save(String ownerId, List<RouteSummary> routes) async {
     final prefs = await _prefs;
     await prefs.setString(
       _key,
       jsonEncode({
         'version': _version,
+        'owner_id': ownerId,
         'items': routes.map((route) => route.toJson()).toList(),
       }),
     );
@@ -75,17 +80,21 @@ final class SharedPreferencesOfflineOwnRoutesCache
 
 final class MemoryOfflineOwnRoutesCache implements OfflineOwnRoutesCache {
   List<RouteSummary>? _routes;
+  String? _ownerId;
 
   @override
-  Future<List<RouteSummary>?> read() async => _routes;
+  Future<List<RouteSummary>?> read(String ownerId) async =>
+      _ownerId == ownerId ? _routes : null;
 
   @override
-  Future<void> save(List<RouteSummary> routes) async {
+  Future<void> save(String ownerId, List<RouteSummary> routes) async {
+    _ownerId = ownerId;
     _routes = routes;
   }
 
   @override
   Future<void> clear() async {
+    _ownerId = null;
     _routes = null;
   }
 }

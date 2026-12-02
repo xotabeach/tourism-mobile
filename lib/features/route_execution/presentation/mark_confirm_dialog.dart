@@ -156,7 +156,10 @@ const _shellBarBottomGap = 8.0;
 ///
 /// DESIGN-4: a white card floating right above the «Пройти маршрут» button of
 /// the route card, not a centred system-style dialog.
-Future<bool> showLocationExplanationDialog(BuildContext context) async {
+Future<bool> showLocationExplanationDialog(
+  BuildContext context, {
+  double? actionHeight,
+}) async {
   final allow = await showGeneralDialog<bool>(
     context: context,
     useRootNavigator: true,
@@ -164,7 +167,9 @@ Future<bool> showLocationExplanationDialog(BuildContext context) async {
     barrierLabel: 'Не сейчас',
     barrierColor: Colors.transparent,
     transitionDuration: const Duration(milliseconds: 180),
-    pageBuilder: (context, _, _) => const _LocationExplanationCard(),
+    pageBuilder: (context, _, _) => _LocationExplanationCard(
+      actionHeight: actionHeight ?? _shellDetailBarHeight,
+    ),
     transitionBuilder: (context, animation, _, child) => FadeTransition(
       opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
       child: child,
@@ -174,7 +179,9 @@ Future<bool> showLocationExplanationDialog(BuildContext context) async {
 }
 
 class _LocationExplanationCard extends StatelessWidget {
-  const _LocationExplanationCard();
+  const _LocationExplanationCard({required this.actionHeight});
+
+  final double actionHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -183,12 +190,7 @@ class _LocationExplanationCard extends StatelessWidget {
     return Align(
       alignment: Alignment.bottomCenter,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          0,
-          16,
-          barBottom + _shellDetailBarHeight + 24,
-        ),
+        padding: EdgeInsets.fromLTRB(16, 0, 16, barBottom + actionHeight + 24),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: Colors.white,

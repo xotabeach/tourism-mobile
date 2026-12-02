@@ -214,6 +214,17 @@ Future<void> _openRunScreen(
     );
     await tester.pump(const Duration(milliseconds: 300));
   }
+  // These scenarios exercise an already approved start; direct-entry safety
+  // has its own tests in security/route_execution_entry_test.dart.
+  if (find.text('Начать маршрут?').evaluate().isNotEmpty) {
+    await tester.tap(find.text('Запустить'));
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+  }
 }
 
 void main() {

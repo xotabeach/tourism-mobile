@@ -7,7 +7,6 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tourism_mobile/core/cache/app_data_refresh.dart';
-import 'package:tourism_mobile/core/config/app_config.dart';
 import 'package:tourism_mobile/core/design/app_colors.dart';
 import 'package:tourism_mobile/core/design/app_iconography.dart';
 import 'package:tourism_mobile/core/design/app_motion.dart';
@@ -21,13 +20,11 @@ import 'package:tourism_mobile/features/home/presentation/home_screen.dart';
 import 'package:tourism_mobile/features/my_routes/presentation/my_routes_screen.dart';
 import 'package:tourism_mobile/features/onboarding/application/session_provider.dart';
 import 'package:tourism_mobile/features/profile/presentation/profile_screen.dart';
-import 'package:tourism_mobile/features/route_execution/application/location_sharing.dart';
 import 'package:tourism_mobile/features/route_execution/application/route_start_block.dart';
 import 'package:tourism_mobile/features/route_execution/presentation/start_route_sheet.dart';
 import 'package:tourism_mobile/features/route_match/presentation/route_match_ai_mode_provider.dart';
 import 'package:tourism_mobile/features/route_match/presentation/route_match_screen.dart';
 import 'package:tourism_mobile/features/route_publish/presentation/route_publish_screen.dart';
-import 'package:tourism_mobile/features/routes/application/routes_providers.dart';
 import 'package:tourism_mobile/features/routes/presentation/routes_catalog_screen.dart';
 import 'package:tourism_mobile/features/routes/presentation/widgets/route_media_header.dart';
 import 'package:tourism_mobile/features/settings/application/notifications_inbox_provider.dart';
@@ -99,6 +96,7 @@ class AppShellScreen extends ConsumerStatefulWidget {
 
 class _AppShellScreenState extends ConsumerState<AppShellScreen>
     with WidgetsBindingObserver {
+  final _routeStartAction = RouteStartAction();
   late int _lastTabIndex;
 
   @override
@@ -244,36 +242,12 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen>
     }
   }
 
-  static String _clock(DateTime moment) {
-    final local = moment.toLocal();
-    return '${local.hour.toString().padLeft(2, '0')}:'
-        '${local.minute.toString().padLeft(2, '0')}';
-  }
-
   Future<void> _startRoute(BuildContext context) async {
     final segments = GoRouterState.of(context).uri.pathSegments;
     if (segments.length < 2 || segments.first != 'routes') {
       return;
     }
-    final routeId = segments[1];
-    // DESIGN-4: the one-time location card sits above this very button, so
-    // it is asked here, before the run screen covers the route card.
-    await explainLocationOnce(context, ref);
-    if (!context.mounted) return;
-    // FRONTEND-45: every start is confirmed, so a stray tap starts nothing.
-    // The summary is what the route screen already loaded, no new request.
-    // While starts are blocked the tap only re-checks the block, as before.
-    final blocked =
-        ref.read(routeStartBlockedUntilProvider).valueOrNull != null;
-    if (!blocked) {
-      final start = await showStartRouteSheet(
-        context,
-        config: ref.read(appConfigProvider),
-        route: ref.read(routeDetailProvider(routeId)).valueOrNull,
-      );
-      if (!start || !context.mounted) return;
-    }
-    unawaited(context.push('/routes/$routeId/execution'));
+    await _routeStartAction.start(context, ref, segments[1]);
   }
 
   @override
@@ -307,13 +281,8 @@ class _AppShellScreenState extends ConsumerState<AppShellScreen>
         path == '/profile/settings' || path.startsWith('/profile/settings/');
     final blockedUntil = ref.watch(routeStartBlockedUntilProvider).valueOrNull;
     final startBlocked = blockedUntil != null;
-    final detailActionLabel = startBlocked
-        ? 'Прохождение временно недоступно:\n'
-              '${describeBlockedUntil(blockedUntil, DateTime.now())}'
-        : 'Пройти маршрут';
-    final detailActionSemantics = startBlocked
-        ? 'Недоступно до ${_clock(blockedUntil)}, нажмите для проверки'
-        : null;
+    final detailActionLabel = routeStartLabel(blockedUntil, DateTime.now());
+    final detailActionSemantics = routeStartSemanticsLabel(blockedUntil);
     final VoidCallback? detailAction = showRouteAction
         ? () => unawaited(_startRoute(context))
         : null;

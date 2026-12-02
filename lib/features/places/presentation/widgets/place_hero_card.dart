@@ -11,6 +11,7 @@ import 'package:tourism_mobile/core/design/components/app_controls.dart';
 import 'package:tourism_mobile/core/design/components/app_favorite_icon.dart';
 import 'package:tourism_mobile/core/design/components/app_glass.dart';
 import 'package:tourism_mobile/core/design/components/app_notice.dart';
+import 'package:tourism_mobile/core/design/components/catalog_badge.dart';
 import 'package:tourism_mobile/core/haptics/app_haptics.dart';
 import 'package:tourism_mobile/core/theme/app_images.dart';
 import 'package:tourism_mobile/features/favorites/application/favorites_provider.dart';
@@ -88,6 +89,10 @@ class PlaceHeroCard extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: AppSpacing.xs),
+                    if (place.badge == 'popular') ...[
+                      const CatalogBadge.popular(),
+                      const SizedBox(height: AppSpacing.xs),
+                    ],
                     Text(
                       place.name,
                       maxLines: 2,

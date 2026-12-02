@@ -221,13 +221,19 @@ final articleEditorControllerProvider = StateNotifierProvider.autoDispose
       ref,
       articleId,
     ) {
+      final viewer = ref.watch(homeArticlesViewerProvider);
+      final container = ref.container;
       return ArticleEditorController(
         ref.watch(articlesRepositoryProvider),
         articleId: articleId,
         onSaved: () {
-          ref.invalidate(myArticlesProvider);
+          if (container.read(homeArticlesViewerProvider) != viewer) return;
+          container.invalidate(myArticlesProvider);
           if (articleId != null) {
-            ref.invalidate(articleDetailsProvider(articleId));
+            invalidateArticleDetails(container, (
+              articleId: articleId,
+              viewer: viewer,
+            ), includeSections: true);
           }
         },
       );
@@ -465,6 +471,7 @@ class ArticleEditorController extends StateNotifier<ArticleEditorState> {
               tags: state.tags.toList(),
               blocks: [for (final block in state.blocks) block.toDraft()],
             );
+      onSaved?.call();
       if (!mounted) return;
       _adoptServerIds(saved);
       state = state.copyWith(
@@ -473,7 +480,6 @@ class ArticleEditorController extends StateNotifier<ArticleEditorState> {
         saving: false,
         savedAt: DateTime.now(),
       );
-      onSaved?.call();
       await _uploadPendingImages();
     } on AppFailure catch (error) {
       if (!mounted) return;
@@ -553,6 +559,7 @@ class ArticleEditorController extends StateNotifier<ArticleEditorState> {
         serverId,
         path,
       );
+      onSaved?.call();
       if (!mounted) return;
       _updateBlock(
         localId,

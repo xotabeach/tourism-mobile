@@ -119,6 +119,17 @@ abstract final class AppPush {
     }
   }
 
+  static Future<String?> currentToken() async {
+    if (!isReady || kIsWeb) return null;
+    return FirebaseMessaging.instance.getToken();
+  }
+
+  static Future<void> disableAndDeleteToken() async {
+    if (!isReady || kIsWeb) return;
+    await FirebaseMessaging.instance.setAutoInitEnabled(false);
+    await FirebaseMessaging.instance.deleteToken();
+  }
+
   static Stream<String> get onTokenRefresh {
     if (!isReady) {
       return const Stream<String>.empty();

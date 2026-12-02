@@ -36,38 +36,47 @@ class SettingsAccountScreen extends ConsumerWidget {
         : 'Верификация по номеру';
     return SettingsScaffold(
       title: 'Настройки профиля:',
+      titleStyle: AppTypography.settingsSectionTitle.copyWith(
+        fontWeight: FontWeight.w600,
+      ),
       children: [
         SettingsNavTile(
+          titleWeight: FontWeight.w500,
           title: 'Сменить имя',
           subtitle: name,
           iconAsset: AppIconography.settingsChangeName,
           onTap: () => context.pushNamed(AppRouteNames.settingsChangeName),
         ),
         SettingsNavTile(
+          titleWeight: FontWeight.w500,
           title: 'Сменить фото',
           subtitle: 'Профиль и обложка профиля',
           iconAsset: AppIconography.settingsChangePhoto,
           onTap: () => context.pushNamed(AppRouteNames.settingsChangePhoto),
         ),
         SettingsNavTile(
+          titleWeight: FontWeight.w500,
           title: 'Мой персонаж',
-          subtitle: 'Шапка для совместных маршрутов',
-          icon: Icons.face_retouching_natural_rounded,
+          subtitle: 'Настрой внешний вид болванчика',
+          iconAsset: AppIconography.settingsCharacter,
           onTap: () => context.pushNamed(AppRouteNames.settingsCharacter),
         ),
         SettingsNavTile(
-          title: 'Приглашения и блокировки',
+          titleWeight: FontWeight.w500,
+          title: 'Попутчики и черный список',
           subtitle: 'Кто может звать вас в группу и в соавторы',
-          icon: Icons.mark_email_unread_outlined,
+          iconAsset: AppIconography.settingsInvites,
           onTap: () => context.pushNamed(AppRouteNames.settingsInvites),
         ),
         SettingsNavTile(
+          titleWeight: FontWeight.w500,
           title: 'Сменить номер телефона',
           subtitle: phone,
           iconAsset: AppIconography.settingsChangePhone,
           onTap: () => context.pushNamed(AppRouteNames.settingsChangePhone),
         ),
         SettingsNavTile(
+          titleWeight: FontWeight.w500,
           title: 'Сменить предпочтения',
           subtitle: 'Пройти тест по интересам заново',
           iconAsset: AppIconography.settingsChangePreferences,
@@ -78,6 +87,7 @@ class SettingsAccountScreen extends ConsumerWidget {
           onTap: () => context.pushNamed(AppRouteNames.settingsChat),
         ),
         SettingsNavTile(
+          titleWeight: FontWeight.w500,
           title: 'Выйти из профиля',
           subtitle: 'Профиль будет забыт на данном устройстве',
           coloredIconAsset: AppIconography.settingsLogout,
