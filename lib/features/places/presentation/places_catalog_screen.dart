@@ -11,6 +11,7 @@ import 'package:tourism_mobile/core/design/app_typography.dart';
 import 'package:tourism_mobile/core/design/components/app_async_error.dart';
 import 'package:tourism_mobile/core/design/components/app_controls.dart';
 import 'package:tourism_mobile/core/design/components/app_skeleton.dart';
+import 'package:tourism_mobile/core/design/components/catalog_badge.dart';
 import 'package:tourism_mobile/core/theme/app_colors.dart';
 import 'package:tourism_mobile/core/theme/app_images.dart';
 import 'package:tourism_mobile/features/places/application/places_providers.dart';
@@ -411,6 +412,10 @@ class _PlaceCatalogCard extends ConsumerWidget {
                           const Icon(Icons.chevron_right_rounded),
                         ],
                       ),
+                      if (place.badge == 'popular') ...[
+                        const SizedBox(height: 8),
+                        const CatalogBadge.popular(),
+                      ],
                       const SizedBox(height: 8),
                       Text(
                         place.shortDescription ?? categories.join(', '),

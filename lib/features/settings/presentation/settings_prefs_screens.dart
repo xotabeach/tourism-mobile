@@ -143,6 +143,7 @@ class _SettingsNotificationsScreenState
         return;
       }
 
+      await sessionCtl.updateNotificationPrefs(notifyPushEnabled: true);
       final ok = await syncPushRegistration(ref, enabled: true);
       await _refreshOsStatus();
       if (!mounted) {

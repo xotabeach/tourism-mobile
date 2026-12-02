@@ -140,9 +140,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (viewingOther) {
       final asyncProfile = ref.watch(publicProfileProvider(widget.userId!));
       return asyncProfile.when(
-        skipLoadingOnReload: true,
+        skipLoadingOnReload: false,
         skipLoadingOnRefresh: true,
-        skipError: true,
+        skipError: false,
         data: (profile) => _buildBody(
           profile: profile,
           topInset: MediaQuery.paddingOf(context).top,

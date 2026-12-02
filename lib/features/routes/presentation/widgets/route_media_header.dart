@@ -23,6 +23,8 @@ class RouteStartButton extends StatelessWidget {
     super.key,
   });
 
+  static const height = 56.0;
+
   /// Looks inactive but stays tappable: the press re-checks with the server,
   /// which may have lifted the restriction in the meantime.
   final bool unavailable;
@@ -50,7 +52,7 @@ class RouteStartButton extends StatelessWidget {
       scaleX: 1 + 0.025 * liquidStretch,
       scaleY: 1 - 0.045 * liquidStretch,
       child: SizedBox(
-        height: 56,
+        height: height,
         width: double.infinity,
         child: AppGlassSurface(
           borderRadius: AppRadii.capsule,

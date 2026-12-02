@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:tourism_mobile/core/config/app_config.dart';
 import 'package:tourism_mobile/core/design/app_colors.dart';
 import 'package:tourism_mobile/core/design/app_typography.dart';
@@ -18,11 +19,16 @@ import 'package:url_launcher/url_launcher.dart';
 /// пять почти одинаковых экранов расходились бы по вёрстке при первой же
 /// правке.
 class SettingsLegalDocumentScreen extends StatelessWidget {
-  const SettingsLegalDocumentScreen({required this.documentId, super.key});
+  const SettingsLegalDocumentScreen({
+    required this.documentId,
+    this.fallbackRoute,
+    super.key,
+  });
 
   static const routePath = 'doc/:id';
 
   final String documentId;
+  final String? fallbackRoute;
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +52,15 @@ class SettingsLegalDocumentScreen extends StatelessWidget {
     }
     return SettingsScaffold(
       title: '${document.title}:',
+      onBack: fallbackRoute == null
+          ? null
+          : () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go(fallbackRoute!);
+              }
+            },
       spaceChildren: false,
       children: [
         if (document.updated case final updated?) ...[

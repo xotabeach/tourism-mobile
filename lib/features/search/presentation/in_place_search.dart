@@ -9,6 +9,7 @@ import 'package:tourism_mobile/core/design/app_colors.dart';
 import 'package:tourism_mobile/core/design/app_typography.dart';
 import 'package:tourism_mobile/core/design/components/app_controls.dart';
 import 'package:tourism_mobile/core/design/components/app_skeleton.dart';
+import 'package:tourism_mobile/core/design/components/catalog_badge.dart';
 import 'package:tourism_mobile/core/theme/app_images.dart';
 import 'package:tourism_mobile/features/articles/domain/article.dart';
 import 'package:tourism_mobile/features/articles/presentation/widgets/article_card.dart';
@@ -773,6 +774,10 @@ class _PlaceHeroSearchCard extends ConsumerWidget {
                       ],
                     ),
                     const Spacer(),
+                    if (place.badge == 'popular') ...[
+                      const CatalogBadge.popular(),
+                      const SizedBox(height: 4),
+                    ],
                     Text(
                       place.name,
                       maxLines: 2,

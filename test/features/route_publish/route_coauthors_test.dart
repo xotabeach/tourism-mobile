@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-
+import 'package:tourism_mobile/core/design/app_iconography.dart';
 import 'package:tourism_mobile/features/route_publish/application/route_draft_providers.dart';
 import 'package:tourism_mobile/features/route_publish/data/route_coauthors_repository.dart';
 import 'package:tourism_mobile/features/route_publish/presentation/route_coauthors_section.dart';
@@ -59,33 +59,96 @@ void main() {
     );
   });
 
-  testWidgets('the card says «Никита и Андрей», «Маршрут в соавторстве»', (
-    tester,
-  ) async {
-    const route = RouteSummary(
-      id: 'r1',
-      name: 'Гора Чок-Сары-Кая',
-      slug: 'chok',
-      shortDescription: null,
-      stopsCount: 3,
-      authorLabel: 'Никита',
-      ownerUserId: 'nikita',
-      coauthors: [RouteCoauthor(userId: 'andrey', displayName: 'Андрей')],
-    );
-    await tester.pumpWidget(
-      _host(
-        const SizedBox(
-          width: 361,
-          child: RouteHeroCard(route: route, interactive: false),
+  testWidgets(
+    'the card says «Никита и Андрей», «Соавторство путешественников»',
+    (tester) async {
+      const route = RouteSummary(
+        id: 'r1',
+        name: 'Гора Чок-Сары-Кая',
+        slug: 'chok',
+        shortDescription: null,
+        stopsCount: 3,
+        authorLabel: 'Никита',
+        ownerUserId: 'nikita',
+        coauthors: [RouteCoauthor(userId: 'andrey', displayName: 'Андрей')],
+      );
+      await tester.pumpWidget(
+        _host(
+          const SizedBox(
+            width: 361,
+            child: RouteHeroCard(route: route, interactive: false, height: 295),
+          ),
         ),
-      ),
+      );
+      await tester.pump();
+      expect(find.text('Никита и Андрей'), findsOneWidget);
+      expect(find.text('Соавторство путешественников'), findsOneWidget);
+      expect(find.byType(CoauthorAvatars), findsOneWidget);
+      expect(find.text('Маршрут'), findsNothing);
+      for (final asset in [
+        AppIconography.chatCardLocality,
+        AppIconography.chatCardDistance,
+      ]) {
+        expect(
+          find.byWidgetPredicate(
+            (widget) => widget is AppAssetIcon && widget.asset == asset,
+          ),
+          findsOneWidget,
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  for (final variant in RouteCardVariant.values) {
+    testWidgets(
+      'coauthored ${variant.name} uses shared locality and distance icons',
+      (tester) async {
+        const route = RouteSummary(
+          id: 'metadata-route',
+          name: 'Гора Чок-Сары-Кая',
+          slug: 'chok',
+          shortDescription: null,
+          stopsCount: 3,
+          distanceMeters: 8600,
+          authorLabel: 'Никита',
+          ownerUserId: 'nikita',
+          coauthors: [RouteCoauthor(userId: 'andrey', displayName: 'Андрей')],
+        );
+        await tester.pumpWidget(
+          _host(
+            SizedBox(
+              width: 361,
+              child: RouteHeroCard(
+                route: route,
+                variant: variant,
+                interactive: false,
+                height: 360,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Никита и Андрей'), findsOneWidget);
+        expect(find.text('Крым'), findsOneWidget);
+        expect(find.text('8,6 км'), findsOneWidget);
+        for (final asset in [
+          AppIconography.chatCardLocality,
+          AppIconography.chatCardDistance,
+        ]) {
+          expect(
+            find.byWidgetPredicate(
+              (widget) => widget is AppAssetIcon && widget.asset == asset,
+            ),
+            findsOneWidget,
+          );
+        }
+        expect(find.byIcon(Icons.near_me_outlined), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
     );
-    await tester.pump();
-    expect(find.text('Никита и Андрей'), findsOneWidget);
-    expect(find.text('Маршрут в соавторстве'), findsOneWidget);
-    expect(find.byType(CoauthorAvatars), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+  }
 
   testWidgets('the owner picks co-authors and sees the mutual consent', (
     tester,

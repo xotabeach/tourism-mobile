@@ -1,11 +1,15 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tourism_mobile/core/cache/api_cache.dart';
 import 'package:tourism_mobile/core/config/app_config.dart';
+import 'package:tourism_mobile/core/network/connectivity_provider.dart';
 import 'package:tourism_mobile/core/storage/memory_secure_storage.dart';
 import 'package:tourism_mobile/features/auth/data/auth_repository_impl.dart';
 import 'package:tourism_mobile/features/onboarding/application/session_provider.dart';
 import 'package:tourism_mobile/features/profile/application/profile_providers.dart';
+import 'package:tourism_mobile/features/profile/data/achievements_repository.dart';
 import 'package:tourism_mobile/features/profile/data/offline_own_routes_cache.dart';
 import 'package:tourism_mobile/features/profile/data/public_profile_repository.dart';
 import 'package:tourism_mobile/features/profile/domain/profile.dart';
@@ -56,13 +60,39 @@ class _Cache implements OfflineOwnRoutesCache {
   Future<void> clear() async {}
 
   @override
-  Future<List<RouteSummary>?> read() async => null;
+  Future<List<RouteSummary>?> read(String ownerId) async => null;
 
   @override
-  Future<void> save(List<RouteSummary> routes) async {}
+  Future<void> save(String ownerId, List<RouteSummary> routes) async {}
 }
 
 void main() {
+  testWidgets('mounted personal data expires after ten minutes', (
+    tester,
+  ) async {
+    var requests = 0;
+    final provider = FutureProvider<int>((ref) async {
+      expirePersonalSnapshot(ref);
+      return ++requests;
+    });
+    final container = ProviderContainer(
+      overrides: [isOnlineProvider.overrideWithValue(true)],
+    );
+    final listener = container.listen(provider, (_, _) {});
+    try {
+      await tester.pump();
+      expect(listener.read().valueOrNull, 1);
+      await tester.pump(const Duration(minutes: 9, seconds: 59));
+      expect(requests, 1);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(listener.read().valueOrNull, 2);
+    } finally {
+      listener.close();
+      container.dispose();
+    }
+  });
+
   test(
     'a token refresh or an «offline» flip does not reload the profile',
     () async {
@@ -80,6 +110,9 @@ void main() {
           ),
           sessionProvider.overrideWith((ref) => session),
           publicProfileRepositoryProvider.overrideWithValue(profiles),
+          achievementsRepositoryProvider.overrideWithValue(
+            AchievementsRepository(Dio(), mock: true),
+          ),
           routesRepositoryProvider.overrideWithValue(MockRoutesRepository()),
           offlineOwnRoutesCacheProvider.overrideWithValue(_Cache()),
         ],

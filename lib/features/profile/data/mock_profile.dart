@@ -158,7 +158,7 @@ abstract final class MockProfile {
       transportMode: 'car',
       isRoundTrip: true,
       authorLabel: 'Никита',
-      coverImageUrl: AppImages.welcomeSunset,
+      coverImageUrl: AppImages.defaultProfileCover,
     ),
     RouteSummary(
       id: 'route-ai-petri-ridge',
@@ -187,7 +187,7 @@ abstract final class MockProfile {
     return ProfileSnapshot(
       displayName: name,
       rank: rank,
-      coverImageAsset: AppImages.welcomeSunset,
+      coverImageAsset: AppImages.defaultProfileCover,
       avatarImageUrl: avatarImageUrl,
       coverImageUrl: coverImageUrl,
       achievementPages: achievementPages,

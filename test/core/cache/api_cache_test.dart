@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tourism_mobile/core/cache/api_cache.dart';
 
@@ -42,6 +44,22 @@ void main() {
       expect(cache.get('b'), isNull);
       expect(cache.length, 0);
     });
+
+    test(
+      'a read started before invalidation cannot replace fresh data',
+      () async {
+        final cache = ApiCache<String, int>();
+        final firstResponse = Completer<int>();
+        final firstRead = cache.getOrLoad('a', () => firstResponse.future);
+
+        cache.invalidate('a');
+        expect(await cache.getOrLoad('a', () async => 2), 2);
+        firstResponse.complete(1);
+
+        expect(await firstRead, 1);
+        expect(cache.get('a'), 2);
+      },
+    );
   });
 
   group('ApiCacheRegistry', () {

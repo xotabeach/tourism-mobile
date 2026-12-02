@@ -404,12 +404,12 @@ class _ChoiceTile extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFFFFF1E0) : Colors.white,
-            borderRadius: BorderRadius.circular(18),
+            color: selected
+                ? AppColors.accentBlue.withValues(alpha: 0.10)
+                : Colors.white,
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected
-                  ? FlatPalette.flameOuter
-                  : const Color(0xFFE8E8EA),
+              color: selected ? AppColors.accentBlue : const Color(0xFFE8E8EA),
               width: selected ? 2 : 1,
             ),
           ),
