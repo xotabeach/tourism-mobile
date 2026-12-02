@@ -984,47 +984,35 @@ class _RouteMetadata extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (compact) {
-      final color = Colors.white.withValues(alpha: 0.56);
-      final style = AppTypography.routeMetadata.copyWith(
-        color: color,
-        fontSize: 13.25,
-        fontWeight: FontWeight.w300,
-        letterSpacing: 0.25,
-      );
-      return Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          AppAssetIcon(AppIconography.chatCardLocality, size: 16, color: color),
-          Text(routeLocality(route), style: style),
-          Container(width: 1, height: 16, color: color),
-          AppAssetIcon(AppIconography.chatCardDistance, size: 16, color: color),
-          Text(formatDistanceKm(route.distanceMeters), style: style),
-        ],
-      );
-    }
+    final color = Colors.white.withValues(alpha: compact ? 0.56 : 0.82);
     final style = AppTypography.routeMetadata.copyWith(
-      fontSize: 14,
-      color: Colors.white.withValues(alpha: 0.82),
+      color: color,
+      fontSize: compact ? 13.25 : 14,
+      fontWeight: compact ? FontWeight.w300 : null,
+      letterSpacing: compact ? 0.25 : null,
     );
-
+    final iconColor = compact ? color : Colors.white.withValues(alpha: 0.8);
+    final iconSize = compact ? 16.0 : 15.0;
     return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 8,
+      spacing: compact ? 6 : 8,
       runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        AppAssetIcon(
+          AppIconography.chatCardLocality,
+          size: iconSize,
+          color: iconColor,
+        ),
         Text(routeLocality(route), style: style),
         Container(
           width: 1,
-          height: 15,
-          color: Colors.white.withValues(alpha: 0.42),
+          height: compact ? 16 : 15,
+          color: compact ? color : Colors.white.withValues(alpha: 0.42),
         ),
-        Icon(
-          Icons.near_me_outlined,
-          size: 15,
-          color: Colors.white.withValues(alpha: 0.8),
+        AppAssetIcon(
+          AppIconography.chatCardDistance,
+          size: iconSize,
+          color: iconColor,
         ),
         Text(formatDistanceKm(route.distanceMeters), style: style),
       ],

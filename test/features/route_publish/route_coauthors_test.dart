@@ -100,6 +100,56 @@ void main() {
     },
   );
 
+  for (final variant in RouteCardVariant.values) {
+    testWidgets(
+      'coauthored ${variant.name} uses shared locality and distance icons',
+      (tester) async {
+        const route = RouteSummary(
+          id: 'metadata-route',
+          name: 'Гора Чок-Сары-Кая',
+          slug: 'chok',
+          shortDescription: null,
+          stopsCount: 3,
+          distanceMeters: 8600,
+          authorLabel: 'Никита',
+          ownerUserId: 'nikita',
+          coauthors: [RouteCoauthor(userId: 'andrey', displayName: 'Андрей')],
+        );
+        await tester.pumpWidget(
+          _host(
+            SizedBox(
+              width: 361,
+              child: RouteHeroCard(
+                route: route,
+                variant: variant,
+                interactive: false,
+                height: 360,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Никита и Андрей'), findsOneWidget);
+        expect(find.text('Крым'), findsOneWidget);
+        expect(find.text('8,6 км'), findsOneWidget);
+        for (final asset in [
+          AppIconography.chatCardLocality,
+          AppIconography.chatCardDistance,
+        ]) {
+          expect(
+            find.byWidgetPredicate(
+              (widget) => widget is AppAssetIcon && widget.asset == asset,
+            ),
+            findsOneWidget,
+          );
+        }
+        expect(find.byIcon(Icons.near_me_outlined), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
   testWidgets('the owner picks co-authors and sees the mutual consent', (
     tester,
   ) async {
