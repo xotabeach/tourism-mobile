@@ -25,7 +25,7 @@ final routesListProvider = FutureProvider<RouteListPage>((ref) {
   return ref.watch(routesRepositoryProvider).listRoutes(regionSlug: 'crimea');
 });
 
-/// Public, moderation-approved routes ordered by favorites and then freshness.
+/// Public, moderation-approved routes in the server's recommended order.
 /// Kept separate from the swipe catalog so the home feed can warm independently.
 final homeRoutesProvider = FutureProvider<RouteListPage>((ref) {
   return ref
@@ -33,7 +33,7 @@ final homeRoutesProvider = FutureProvider<RouteListPage>((ref) {
       .listRoutes(
         regionSlug: 'crimea',
         limit: 100,
-        sort: RouteCatalogSort.popular,
+        sort: RouteCatalogSort.defaultOrder,
       );
 });
 

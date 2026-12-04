@@ -198,14 +198,15 @@ class MockPlacesRepository implements PlacesRepository {
         return haystack.contains(needle);
       }).toList();
     }
-    // Mock data has no created-at timestamp to sort by, so date sorts fall
-    // back to list order rather than pretending to reorder by date.
+    // Fixtures have no editorial scores, popularity counts or timestamps.
+    // Keep their source order for these sorts rather than inventing rankings.
     switch (sort) {
       case PlaceCatalogSort.nameAsc:
         items.sort((a, b) => a.name.compareTo(b.name));
       case PlaceCatalogSort.nameDesc:
         items.sort((a, b) => b.name.compareTo(a.name));
       case PlaceCatalogSort.defaultOrder:
+      case PlaceCatalogSort.popular:
       case PlaceCatalogSort.dateNewest:
       case PlaceCatalogSort.dateOldest:
         break;

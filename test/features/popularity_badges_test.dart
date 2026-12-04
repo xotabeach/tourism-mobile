@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -34,6 +35,48 @@ class _Adapter implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+/// Exposes completion of each request so retry tests observe the failure
+/// before opening the same card again, without relying on wall-clock delays.
+class _ControlledDio implements Dio {
+  final paths = <String>[];
+  late Future<dynamic> attemptFuture;
+  late void Function() fail;
+  late void Function() succeed;
+
+  @override
+  Future<Response<T>> post<T>(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+    CancelToken? cancelToken,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
+  }) {
+    paths.add(path);
+    final pending = Completer<Response<T>>();
+    final requestOptions = RequestOptions(path: path);
+    fail = () => pending.completeError(
+      DioException(
+        requestOptions: requestOptions,
+        type: DioExceptionType.badResponse,
+        response: Response<void>(
+          requestOptions: requestOptions,
+          statusCode: 500,
+        ),
+      ),
+    );
+    succeed = () => pending.complete(
+      Response<T>(requestOptions: requestOptions, statusCode: 204),
+    );
+    attemptFuture = pending.future;
+    return pending.future;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 Map<String, dynamic> _routeJson({String? badge, double? rating}) => {
@@ -253,20 +296,32 @@ void main() {
     });
 
     test('tries again after a failed request', () async {
+      final controlled = _ControlledDio();
       final reporter = PlaceViewReporter(
-        dio,
+        controlled,
         isEnabled: () => true,
         now: () => now,
       );
-      adapter.statusCode = 500;
       reporter.report('p1');
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-
-      adapter.statusCode = 204;
+      // An opening while the first request is in flight is still deduplicated.
       reporter.report('p1');
-      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(controlled.paths, ['/api/v1/places/p1/view']);
+      final failure = expectLater(
+        controlled.attemptFuture,
+        throwsA(isA<DioException>()),
+      );
+      controlled.fail();
+      await failure;
 
-      expect(adapter.requests, hasLength(2));
+      reporter.report('p1');
+      expect(controlled.paths, [
+        '/api/v1/places/p1/view',
+        '/api/v1/places/p1/view',
+      ]);
+      controlled.succeed();
+      await controlled.attemptFuture;
+      reporter.report('p1');
+      expect(controlled.paths, hasLength(2));
     });
   });
 }
