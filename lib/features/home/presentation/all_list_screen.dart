@@ -24,12 +24,10 @@ enum HomeListMode { routes, places, articles }
 
 const _pageSize = 10;
 
-/// Explicit sort choices offered from the sort button. `null` (no choice
-/// made) keeps each mode's existing default order — routes stay
-/// popularity-sorted and places stay name-sorted, exactly as before this
-/// control existed — so adding sorting doesn't change anyone's first
-/// impression of either list.
+/// Recommended catalog order is curated by the server. Explicit choices are
+/// kept independently for each tab while this screen is open.
 enum _SortOption {
+  recommended('Рекомендуем', Icons.auto_awesome_outlined),
   dateNewest('Сначала новые', Icons.arrow_downward_rounded),
   dateOldest('Сначала старые', Icons.arrow_upward_rounded),
   popular('По популярности', Icons.local_fire_department_outlined),
@@ -41,11 +39,17 @@ enum _SortOption {
   final String label;
   final IconData icon;
 
-  /// Options offered for each list: blogs sort by date and popularity (their
-  /// titles are not a meaningful order), routes and places by date and name.
+  /// Blogs retain their date/popularity choices; catalogs also offer curation.
   static List<_SortOption> forMode(HomeListMode mode) => switch (mode) {
     HomeListMode.articles => const [dateNewest, dateOldest, popular],
-    _ => const [dateNewest, dateOldest, nameAsc, nameDesc],
+    _ => const [
+      recommended,
+      popular,
+      dateNewest,
+      dateOldest,
+      nameAsc,
+      nameDesc,
+    ],
   };
 
   ArticleFeedSort get articleSort => switch (this) {
@@ -55,6 +59,7 @@ enum _SortOption {
   };
 
   RouteCatalogSort get routeSort => switch (this) {
+    _SortOption.recommended => RouteCatalogSort.defaultOrder,
     _SortOption.dateNewest => RouteCatalogSort.dateNewest,
     _SortOption.popular => RouteCatalogSort.popular,
     _SortOption.dateOldest => RouteCatalogSort.dateOldest,
@@ -63,8 +68,9 @@ enum _SortOption {
   };
 
   PlaceCatalogSort get placeSort => switch (this) {
+    _SortOption.recommended => PlaceCatalogSort.defaultOrder,
     _SortOption.dateNewest => PlaceCatalogSort.dateNewest,
-    _SortOption.popular => PlaceCatalogSort.defaultOrder,
+    _SortOption.popular => PlaceCatalogSort.popular,
     _SortOption.dateOldest => PlaceCatalogSort.dateOldest,
     _SortOption.nameAsc => PlaceCatalogSort.nameAsc,
     _SortOption.nameDesc => PlaceCatalogSort.nameDesc,
@@ -94,7 +100,14 @@ class _AllListScreenState extends ConsumerState<AllListScreen> {
   final _sortAnchorKey = GlobalKey();
   Timer? _searchDebounce;
   late HomeListMode _mode;
-  _SortOption? _sort;
+  final _sortByMode = <HomeListMode, _SortOption>{};
+
+  _SortOption? get _sort => _sortByMode[_mode];
+  _SortOption get _effectiveSort =>
+      _sort ??
+      (_mode == HomeListMode.articles
+          ? _SortOption.dateNewest
+          : _SortOption.recommended);
   final _routeItems = <RouteSummary>[];
   final _placeItems = <PlaceSummary>[];
   final _articleItems = <ArticleSummary>[];
@@ -187,7 +200,7 @@ class _AllListScreenState extends ConsumerState<AllListScreen> {
               regionSlug: 'crimea',
               limit: _pageSize,
               offset: offset,
-              sort: _sort?.routeSort ?? RouteCatalogSort.popular,
+              sort: _sort?.routeSort ?? RouteCatalogSort.defaultOrder,
             );
         if (!mounted || generation != _loadGeneration || mode != _mode) return;
         setState(() {
@@ -243,8 +256,6 @@ class _AllListScreenState extends ConsumerState<AllListScreen> {
     _loadGeneration++;
     setState(() {
       _mode = mode;
-      // Sort choices differ per list (blogs have no name order).
-      _sort = null;
       _routeItems.clear();
       _placeItems.clear();
       _articleItems.clear();
@@ -274,7 +285,11 @@ class _AllListScreenState extends ConsumerState<AllListScreen> {
     if (option == _sort) return;
     _loadGeneration++;
     setState(() {
-      _sort = option;
+      if (option == null) {
+        _sortByMode.remove(_mode);
+      } else {
+        _sortByMode[_mode] = option;
+      }
       _routeItems.clear();
       _placeItems.clear();
       _articleItems.clear();
@@ -295,7 +310,7 @@ class _AllListScreenState extends ConsumerState<AllListScreen> {
             RouteMenuAction(
               icon: option.icon,
               label: option.label,
-              selected: _sort == option,
+              selected: _effectiveSort == option,
               onSelected: () => _changeSort(_sort == option ? null : option),
             ),
         ],
@@ -351,7 +366,11 @@ class _AllListScreenState extends ConsumerState<AllListScreen> {
                   showFilterButton: !_searchActive,
                   filterButtonKey: _sortAnchorKey,
                   filterSemanticLabel: 'Сортировка',
-                  filterApplied: _sort != null,
+                  filterApplied:
+                      _effectiveSort !=
+                      (_mode == HomeListMode.articles
+                          ? _SortOption.dateNewest
+                          : _SortOption.recommended),
                   onFilterTap: _openSort,
                   hintText: switch (_mode) {
                     HomeListMode.routes => 'Искать маршруты',

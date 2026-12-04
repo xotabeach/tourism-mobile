@@ -132,6 +132,7 @@ class PlaceDetail extends PlaceSummary {
 
 enum PlaceCatalogSort {
   defaultOrder('default'),
+  popular('popular'),
   nameAsc('name_asc'),
   nameDesc('name_desc'),
   dateNewest('date_newest'),
