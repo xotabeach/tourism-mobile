@@ -54,6 +54,16 @@ class AppRelease {
 /// Новые версии добавляются сверху.
 const appChangelog = <AppRelease>[
   AppRelease(
+    version: '0.3.6',
+    date: '5 декабря 2026',
+    entries: [
+      ChangelogEntry(
+        ChangeKind.changed,
+        'Маршруты и локации открываются в рекомендуемом порядке. В сортировке можно выбрать «Рекомендуем», популярность, дату или название; ваш выбор сохраняется при переключении вкладок.',
+      ),
+    ],
+  ),
+  AppRelease(
     version: '0.3.5',
     date: '13 октября 2026',
     entries: [
