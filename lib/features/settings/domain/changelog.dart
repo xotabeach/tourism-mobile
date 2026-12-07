@@ -54,6 +54,16 @@ class AppRelease {
 /// Новые версии добавляются сверху.
 const appChangelog = <AppRelease>[
   AppRelease(
+    version: '0.4.1',
+    date: '7 декабря 2026',
+    entries: [
+      ChangelogEntry(
+        ChangeKind.added,
+        'Зимнее новогоднее оформление при запуске приложения: заснеженная бухта, падающий снег, праздничные огоньки на ёлках и плавное появление логотипа КРЫМТРИП.',
+      ),
+    ],
+  ),
+  AppRelease(
     version: '0.4.0',
     date: '6 декабря 2026',
     entries: [

@@ -7,7 +7,7 @@ final Provider<bool> startupGateEnabledProvider = Provider<bool>((ref) => true);
 /// Every start-up duration in one place so tests can shrink them.
 class StartupTiming {
   const StartupTiming({
-    this.minimum = const Duration(milliseconds: 1500),
+    this.minimum = const Duration(milliseconds: 2600),
     this.ceiling = const Duration(seconds: 4),
     this.noCacheCeiling = const Duration(seconds: 10),
     this.coversLimit = const Duration(seconds: 1),

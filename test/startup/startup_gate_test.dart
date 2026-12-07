@@ -123,7 +123,7 @@ void main() {
     await _elapse(tester, const Duration(milliseconds: 1300));
     expect(find.byType(KrymtripLogo), findsOneWidget);
 
-    await _elapse(tester, const Duration(milliseconds: 900));
+    await _elapse(tester, const Duration(milliseconds: 2200));
     await tester.pumpAndSettle();
     expect(find.byType(KrymtripLogo), findsNothing);
     expect(find.text('Начать путешествие'), findsOneWidget);
@@ -134,7 +134,7 @@ void main() {
     await _pumpStart(tester, signedIn: true);
     expect(find.byType(KrymtripLogo), findsOneWidget);
 
-    await _elapse(tester, const Duration(milliseconds: 2500));
+    await _elapse(tester, const Duration(milliseconds: 3600));
     await tester.pumpAndSettle();
 
     expect(find.byType(KrymtripLogo), findsNothing);
