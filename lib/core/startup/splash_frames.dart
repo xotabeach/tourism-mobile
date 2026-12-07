@@ -12,7 +12,9 @@ abstract final class SplashFrames {
   /// The finished day scene without the logo.
   static const day = AssetImage('assets/splash/scene_day.jpg');
 
-  static const daySkyColor = Color(0xFF1F6CCC);
+  /// Top colour of the winter sky gradient (`#042E40`), so extra height above
+  /// the scene on tall screens continues without a seam.
+  static const daySkyColor = Color(0xFF042E40);
 
   /// The day sky: a smooth gradient, shipped as a thin strip.
   static const skyDay = AssetImage('assets/splash/scene/sky_day.png');
