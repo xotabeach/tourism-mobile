@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -46,6 +47,7 @@ class StartupGate extends ConsumerStatefulWidget {
 class _StartupGateState extends ConsumerState<StartupGate>
     with SingleTickerProviderStateMixin {
   final _progress = ValueNotifier<double>(0);
+  final _ambient = ValueNotifier<double>(0);
   final _frameTick = ValueNotifier<int>(0);
   final _hint = ValueNotifier<bool>(false);
   LoadedScene? _scene;
@@ -105,6 +107,7 @@ class _StartupGateState extends ConsumerState<StartupGate>
     _scene?.dispose();
     _dayFrame?.dispose();
     _progress.dispose();
+    _ambient.dispose();
     _frameTick.dispose();
     _hint.dispose();
     super.dispose();
@@ -125,6 +128,7 @@ class _StartupGateState extends ConsumerState<StartupGate>
     final next =
         _progress.value + (target - _progress.value) * (1 - math.exp(-dt * 7));
     _progress.value = next.clamp(0.0, 1.0);
+    _ambient.value = elapsed.inMicroseconds / 1e6;
     if (_progress.value >= 0.998 && !_reachedDay.isCompleted) {
       _progress.value = 1;
       _reachedDay.complete();
@@ -337,8 +341,10 @@ class _StartupGateState extends ConsumerState<StartupGate>
                 onEnd: _finish,
                 child: _GateView(
                   progress: _progress,
+                  ambient: _ambient,
                   frameTick: _frameTick,
                   hint: _hint,
+                  reduceMotion: _reduceMotion,
                   scene: () => _scene,
                   dayFrame: () => _dayFrame,
                 ),
@@ -353,15 +359,19 @@ class _StartupGateState extends ConsumerState<StartupGate>
 class _GateView extends StatelessWidget {
   const _GateView({
     required this.progress,
+    required this.ambient,
     required this.frameTick,
     required this.hint,
+    required this.reduceMotion,
     required this.scene,
     required this.dayFrame,
   });
 
   final ValueNotifier<double> progress;
+  final ValueNotifier<double> ambient;
   final ValueNotifier<int> frameTick;
   final ValueNotifier<bool> hint;
+  final bool reduceMotion;
   final LoadedScene? Function() scene;
   final LoadedFrame? Function() dayFrame;
 
@@ -383,13 +393,21 @@ class _GateView extends StatelessWidget {
                   child: CustomPaint(
                     painter: _ScenePainter(
                       progress: progress,
+                      ambient: ambient,
                       frameTick: frameTick,
+                      reduceMotion: reduceMotion,
                       scene: scene,
                       dayFrame: dayFrame,
                     ),
                   ),
                 ),
-                const Center(child: KrymtripLogo(width: startupLogoWidth)),
+                Align(
+                  alignment: const Alignment(0, -0.41),
+                  child: KrymtripLogo(
+                    width: startupLogoWidth,
+                    revealProgress: reduceMotion ? null : progress,
+                  ),
+                ),
                 if (slow)
                   Positioned(
                     left: 24,
@@ -412,47 +430,36 @@ class _GateView extends StatelessWidget {
   }
 }
 
-/// Draws the preloader scene: one picture built from the designer's layers,
-/// lit from night to day. The layers2 landscape stays still; clouds catch
-/// the first light, the sun clears the horizon, then the foreground warms.
+/// Draws the winter preloader scene: one cohesive picture built from the
+/// designer's layers (`Прелоадер НГ (1).svg`), lit from winter night to dawn,
+/// with a forward-only cinematic parallax dolly-in (`1.00 -> 1.048 / 1.095`),
+/// gently twinkling stars/garland/windows, and light falling snow.
 ///
 /// Everything is drawn straight to the canvas with per-image paint (colour
 /// matrix and alpha): no widget rebuilds and no full-screen `saveLayer`.
 class _ScenePainter extends CustomPainter {
   _ScenePainter({
     required this.progress,
+    required this.ambient,
     required this.frameTick,
+    required this.reduceMotion,
     required this.scene,
     required this.dayFrame,
-  }) : super(repaint: Listenable.merge([progress, frameTick]));
+  }) : super(repaint: Listenable.merge([progress, ambient, frameTick]));
 
   final ValueNotifier<double> progress;
+  final ValueNotifier<double> ambient;
   final ValueNotifier<int> frameTick;
+  final bool reduceMotion;
   final LoadedScene? Function() scene;
   final LoadedFrame? Function() dayFrame;
 
-  // Sky colours sampled from the designer's night and dusk pictures, at the
-  // same heights (fractions of the 1672 px canvas) down to the horizon.
-  static const _skyStops = [0.0, 0.18, 0.36, 0.48, 0.57, 0.65, 0.70, 1.0];
-  static const _nightSky = [
-    Color(0xFF0B1A31),
-    Color(0xFF09182F),
-    Color(0xFF0A1C34),
-    Color(0xFF0D213C),
-    Color(0xFF1F304C),
-    Color(0xFF494858),
-    Color(0xFFB47E68),
-    Color(0xFFB47E68),
-  ];
-  static const _duskSky = [
-    Color(0xFF0E264A),
-    Color(0xFF0F2650),
-    Color(0xFF193867),
-    Color(0xFF46587E),
-    Color(0xFFAD8998),
-    Color(0xFFFFAF7D),
-    Color(0xFFFFDA90),
-    Color(0xFFFFDA90),
+  static const _nightVeilStops = [0.0, 0.52, 0.85, 1.0];
+  static const _nightVeilColors = [
+    Color(0xFF02111C),
+    Color(0xFF041E30),
+    Color(0xFF0B2E42),
+    Color(0x5912384C),
   ];
 
   static const _identity = <double>[
@@ -462,18 +469,32 @@ class _ScenePainter extends CustomPainter {
     0, 0, 0, 1, 0, //
   ];
 
-  /// Darkened, bluish and partly desaturated: moonlight.
-  static final _night = _lightMatrix(
-    scale: const [0.18, 0.24, 0.37],
-    add: const [2, 7, 17],
-    desaturate: 0.65,
+  /// Darkened and cool-desaturated winter night tone for landscape layers.
+  static final _midNight = _lightMatrix(
+    scale: const [0.44, 0.46, 0.52],
+    add: const [0, 2, 6],
+    desaturate: 0.25,
   );
 
-  /// Warm and still dim: the first light before sunrise.
-  static final _dusk = _lightMatrix(
-    scale: const [0.66, 0.52, 0.68],
-    add: const [8, 3, 10],
-    desaturate: 0.28,
+  static final _fgNight = _lightMatrix(
+    scale: const [0.42, 0.44, 0.49],
+    add: const [0, 1, 5],
+    desaturate: 0.22,
+  );
+
+  /// Deterministic snow particles in scene coordinates (786 × 1704).
+  static final List<({double x, double y, double r, double vy, double vx, double phase, double alpha})>
+  _flakes = List.generate(
+    56,
+    (i) => (
+      x: (i * 73.13) % splashSceneWidth,
+      y: (i * 191.7) % splashSceneHeight,
+      r: 1.4 + (i % 5) * 0.72,
+      vy: 24.0 + (i % 7) * 9.0,
+      vx: -6.0 + (i % 5) * 3.0,
+      phase: i * 0.9,
+      alpha: 0.25 + (i % 4) * 0.16,
+    ),
   );
 
   static List<double> _lightMatrix({
@@ -496,43 +517,72 @@ class _ScenePainter extends CustomPainter {
     return m;
   }
 
-  static List<double> _lerp(List<double> a, List<double> b, double t) => [
+  static List<double> _lerpMatrix(List<double> a, List<double> b, double t) => [
     for (var i = 0; i < a.length; i++) a[i] + (b[i] - a[i]) * t,
   ];
+
+  static double _lerp(double a, double b, double t) => a + (b - a) * t;
 
   static double _smooth(double t) {
     final x = t.clamp(0.0, 1.0);
     return x * x * (3 - 2 * x);
   }
 
+  static double _easeOutCubic(double t) {
+    final x = t.clamp(0.0, 1.0);
+    return 1 - math.pow(1 - x, 3).toDouble();
+  }
+
+  /// Draws [image] with a forward-only parallax transform anchored at ([px], [py]).
+  void _drawLayer(
+    Canvas canvas,
+    ui.Image image, {
+    required double scale,
+    required double dy,
+    required double py,
+    double extraDy = 0,
+    double opacity = 1.0,
+    ColorFilter? filter,
+  }) {
+    if (opacity <= 0.001) {
+      return;
+    }
+    const px = splashSceneWidth / 2;
+    canvas
+      ..save()
+      ..translate(px, py + dy)
+      ..scale(scale)
+      ..translate(-px, -py + extraDy)
+      ..drawImage(
+        image,
+        Offset.zero,
+        Paint()
+          ..filterQuality = FilterQuality.medium
+          ..colorFilter = filter
+          ..color = Color.fromRGBO(0, 0, 0, opacity.clamp(0.0, 1.0)),
+      )
+      ..restore();
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final t = progress.value.clamp(0.0, 1.0);
+    final amb = reduceMotion ? 0.0 : ambient.value;
     final loaded = scene();
     final day = dayFrame();
 
-    // Match SplashDayBackdrop: fit width, anchor the coast to the bottom.
-    // Extra height is sky, so both the sun and tourists stay inside the frame.
+    // Fit width, anchor the snowy coast to the bottom; extra height extends sky.
     final scale = size.width / splashSceneWidth;
     final dh = splashSceneHeight * scale;
     final dy = size.height - dh;
-    final firstLight = _smooth((t - 0.06) / 0.42);
-    final daylight = _smooth((t - 0.48) / 0.52);
 
     canvas
       ..save()
       ..clipRect(Offset.zero & size)
-      // The day sky under everything: it is also the top colour of the day
-      // picture, so the sky above the scene continues it without a seam.
       ..drawRect(Offset.zero & size, Paint()..color = SplashFrames.daySkyColor)
       ..translate(0, dy)
       ..scale(scale);
     const sceneRect = Rect.fromLTWH(0, 0, splashSceneWidth, splashSceneHeight);
-    // The whole screen in scene units. The night and dusk skies are painted
-    // over all of it (their gradients hold their end colours past the
-    // scene), so the sky above the picture is lit by exactly the same layers
-    // as the sky inside it. A separately blended fill there used to leave a
-    // visible line where the scene began.
     final screenRect = Rect.fromLTWH(
       0,
       -dy / scale,
@@ -541,8 +591,6 @@ class _ScenePainter extends CustomPainter {
     ).inflate(1);
 
     if (loaded == null) {
-      // Layers not decoded yet (or failed): the night sky, or the finished
-      // day picture once the gate is about to hand over.
       if (t >= 1 && day != null) {
         paintImage(
           canvas: canvas,
@@ -552,17 +600,23 @@ class _ScenePainter extends CustomPainter {
           filterQuality: FilterQuality.medium,
         );
       } else {
-        _paintGradient(canvas, sceneRect, screenRect, _nightSky, 1);
+        _paintNightVeil(canvas, sceneRect, screenRect, 0.86);
       }
       canvas.restore();
       return;
     }
 
-    final light = ColorFilter.matrix(
-      _lerp(_lerp(_night, _dusk, firstLight), _identity, daylight),
-    );
+    final camEase = reduceMotion ? 0.0 : _easeOutCubic(t);
+    final daylight = _smooth((t - 0.42) / 0.58);
 
-    // Sky: the day gradient, with dusk and night laid over it and fading.
+    // Forward-only cinema dolly-in: frame 0 is strictly 1.00x edge-to-edge.
+    final skyScale = _lerp(1.0, 1.022, camEase);
+    final midScale = _lerp(1.0, 1.048, camEase);
+    final midDy = _lerp(0.0, -16.0, camEase);
+    final fgScale = _lerp(1.0, 1.095, camEase);
+    final fgDy = _lerp(0.0, 12.0, camEase);
+
+    // 1. Base winter sky gradient + receding deep-night veil.
     paintImage(
       canvas: canvas,
       rect: sceneRect,
@@ -570,67 +624,152 @@ class _ScenePainter extends CustomPainter {
       fit: BoxFit.fill,
       filterQuality: FilterQuality.medium,
     );
-    _paintGradient(canvas, sceneRect, screenRect, _duskSky, 1 - daylight);
-    _paintGradient(canvas, sceneRect, screenRect, _nightSky, 1 - firstLight);
+    final veilOpacity = _lerp(0.86, 0.0, _smooth((t - 0.06) / 0.78));
+    _paintNightVeil(canvas, sceneRect, screenRect, veilOpacity);
+
+    final midFilter = ColorFilter.matrix(
+      _lerpMatrix(_midNight, _identity, _smooth((t - 0.08) / 0.82)),
+    );
+    final fgFilter = ColorFilter.matrix(
+      _lerpMatrix(_fgNight, _identity, _smooth((t - 0.14) / 0.80)),
+    );
+
+    final starTwinkle = reduceMotion
+        ? 1.0
+        : 0.78 + 0.22 * math.sin(amb * 2.2);
+    final garlandTwinkle = reduceMotion
+        ? 1.0
+        : 0.74 + 0.26 * math.sin(amb * 3.1);
+    final windowTwinkle = reduceMotion
+        ? 1.0
+        : 0.90 + 0.10 * math.sin(amb * 1.4);
+    final reflShimmer = reduceMotion
+        ? 1.0
+        : 0.90 + 0.10 * math.sin(amb * 2.6);
 
     for (var i = 0; i < splashSceneLayers.length; i++) {
       final layer = splashSceneLayers[i];
       final image = loaded.layers[i].image;
-      final x = layer.left;
-      var y = layer.top;
-      var opacity = 1.0;
-      ColorFilter? filter = light;
       switch (layer.name) {
-        case 'sun':
-          // Rises from behind the sea and the mountains, which are drawn
-          // after it; it is light, so it keeps its own colour.
-          y += 42 * (1 - _smooth((t - 0.35) / 0.55));
-          opacity = _smooth((t - 0.32) / 0.30);
-          filter = null;
-        case 'clouds':
-          // The thin clouds light up ahead of the ground.
-          filter = ColorFilter.matrix(
-            _lerp(_night, _identity, _smooth((t - 0.08) / 0.68)),
+        case 'stars':
+          _drawLayer(
+            canvas,
+            image,
+            scale: skyScale,
+            dy: _lerp(0.0, -8.0, camEase),
+            py: 400,
+            opacity: _lerp(1.0, 0.76, daylight) * starTwinkle,
           );
-        case 'tourists':
-          opacity = _smooth((t - 0.48) / 0.38);
+        case 'clouds_cool':
+          _drawLayer(
+            canvas,
+            image,
+            scale: _lerp(skyScale, midScale, 0.5),
+            dy: _lerp(0.0, -10.0, camEase),
+            py: 940,
+          );
+        case 'clouds_warm':
+          _drawLayer(
+            canvas,
+            image,
+            scale: _lerp(skyScale, midScale, 0.5),
+            dy: _lerp(0.0, -10.0, camEase),
+            py: 940,
+            opacity: _lerp(0.25, 1.0, _smooth((t - 0.12) / 0.55)),
+          );
+        case 'sun':
+          final sunRise = _easeOutCubic((t - 0.16) / 0.64);
+          _drawLayer(
+            canvas,
+            image,
+            scale: midScale,
+            dy: midDy,
+            py: 1120,
+            extraDy: _lerp(68.0, 0.0, sunRise),
+            opacity: _smooth((t - 0.14) / 0.34),
+          );
+        case 'mid':
+          _drawLayer(
+            canvas,
+            image,
+            scale: midScale,
+            dy: midDy,
+            py: 1120,
+            filter: midFilter,
+          );
+        case 'sun_reflections':
+          _drawLayer(
+            canvas,
+            image,
+            scale: midScale,
+            dy: midDy,
+            py: 1120,
+            opacity: _smooth((t - 0.24) / 0.45) * reflShimmer,
+          );
+        case 'windows':
+          _drawLayer(
+            canvas,
+            image,
+            scale: midScale,
+            dy: midDy,
+            py: 1120,
+            opacity: windowTwinkle,
+          );
+        case 'fg':
+          _drawLayer(
+            canvas,
+            image,
+            scale: fgScale,
+            dy: fgDy,
+            py: splashSceneHeight,
+            filter: fgFilter,
+          );
+        case 'garland':
+          final wake = _smooth((t - 0.05) / 0.35);
+          _drawLayer(
+            canvas,
+            image,
+            scale: fgScale,
+            dy: fgDy,
+            py: splashSceneHeight,
+            opacity: _lerp(0.58, 1.0, wake) * garlandTwinkle,
+          );
       }
-      if (opacity <= 0) {
-        continue;
-      }
-      canvas.drawImage(
-        image,
-        Offset(x, y),
-        Paint()
-          ..filterQuality = FilterQuality.medium
-          ..colorFilter = filter
-          ..color = Color.fromRGBO(0, 0, 0, opacity),
-      );
     }
+
+    // Light snowfall overlay above the winter scene.
+    if (!reduceMotion) {
+      final snowFade = _lerp(0.5, 0.95, _smooth(t / 0.5));
+      final snowPaint = Paint()..style = PaintingStyle.fill;
+      for (final f in _flakes) {
+        final y = (f.y + f.vy * amb) % splashSceneHeight;
+        final drift = math.sin(amb * 1.1 + f.phase) * 14.0;
+        final x = (f.x + (f.vx * amb) + drift) % splashSceneWidth;
+        snowPaint.color = Color.fromRGBO(230, 245, 255, f.alpha * snowFade);
+        canvas.drawCircle(Offset(x < 0 ? x + splashSceneWidth : x, y), f.r, snowPaint);
+      }
+    }
+
     canvas.restore();
   }
 
-  /// Paints [colors] laid out over [rect] (the scene) across [cover] (the
-  /// screen): past the scene the gradient keeps its first and last colour.
-  void _paintGradient(
-    Canvas canvas,
-    Rect rect,
-    Rect cover,
-    List<Color> colors,
-    double opacity,
-  ) {
+  void _paintNightVeil(Canvas canvas, Rect rect, Rect cover, double opacity) {
     if (opacity <= 0.001) {
       return;
     }
+    const gradRect = Rect.fromLTWH(0, 0, splashSceneWidth, 1240);
     canvas.drawRect(
       cover,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [for (final c in colors) c.withValues(alpha: opacity)],
-          stops: _skyStops,
-        ).createShader(rect),
+          colors: [
+            for (final c in _nightVeilColors)
+              c.withValues(alpha: c.a * opacity),
+          ],
+          stops: _nightVeilStops,
+        ).createShader(gradRect),
     );
   }
 
@@ -652,6 +791,7 @@ class SplashScenePreview extends StatefulWidget {
 
 class _SplashScenePreviewState extends State<SplashScenePreview> {
   late final _progress = ValueNotifier<double>(widget.progress);
+  final _ambient = ValueNotifier<double>(0);
   final _tick = ValueNotifier<int>(0);
   LoadedScene? _scene;
   LoadedFrame? _day;
@@ -688,6 +828,7 @@ class _SplashScenePreviewState extends State<SplashScenePreview> {
     _scene?.dispose();
     _day?.dispose();
     _progress.dispose();
+    _ambient.dispose();
     _tick.dispose();
     super.dispose();
   }
@@ -697,7 +838,9 @@ class _SplashScenePreviewState extends State<SplashScenePreview> {
     size: Size.infinite,
     painter: _ScenePainter(
       progress: _progress,
+      ambient: _ambient,
       frameTick: _tick,
+      reduceMotion: false,
       scene: () => _scene,
       dayFrame: () => _day,
     ),
