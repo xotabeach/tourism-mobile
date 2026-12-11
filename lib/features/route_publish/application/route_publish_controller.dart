@@ -480,6 +480,7 @@ class RoutePublishController extends StateNotifier<RoutePublishState> {
   Future<RouteDraftSyncOutcome> _send(
     String userId, {
     required bool explicit,
+    bool reportSaved = true,
   }) async {
     _sendRetry?.cancel();
     _syncing = true;
@@ -497,7 +498,7 @@ class RoutePublishController extends StateNotifier<RoutePublishState> {
       _quiet(() {
         state = state.copyWith(uploadsDone: 0, uploadsTotal: 0);
       });
-      _reportOutcome(outcome, explicit: explicit);
+      _reportOutcome(outcome, explicit: explicit && reportSaved);
       _refreshStatus();
       _scheduleSendRetry(outcome);
     }
@@ -777,6 +778,10 @@ class RoutePublishController extends StateNotifier<RoutePublishState> {
     bool confirmedReplace = false,
   }) async {
     if (state.isOpeningDraft) {
+      return;
+    }
+    if (state.draft.serverId == routeId) {
+      closeDraftsList();
       return;
     }
     state = state.copyWith(isOpeningDraft: true, clearReplaceConfirm: true);
@@ -1174,7 +1179,7 @@ class RoutePublishController extends StateNotifier<RoutePublishState> {
   /// server now, also for a route already through review (the screen has
   /// warned that this puts it back on moderation).
   Future<void> saveDraft() async {
-    if (state.isSaving) {
+    if (state.isSaving || state.isPublishing) {
       return;
     }
     if (_mode == RoutePublishMode.golden) {
@@ -1206,27 +1211,47 @@ class RoutePublishController extends StateNotifier<RoutePublishState> {
   Future<String?> publish({
     Future<void> Function(String routeId)? beforeSubmit,
   }) async {
-    if (state.isPublishing || !_validate()) {
+    if (state.isPublishing || state.isSaving) {
+      return null;
+    }
+    if (!_validate()) {
+      final firstError =
+          state.mediaError ??
+          state.titleError ??
+          state.startError ??
+          state.finishError ??
+          state.routeError;
+      if (firstError != null) {
+        _message(firstError);
+      }
       return null;
     }
     state = state.copyWith(isPublishing: true);
     try {
       _autosave?.cancel();
-      await _persistLocal();
       final userId = _userId;
       if (userId == null) {
+        await _persistLocal();
         _message('Войдите в аккаунт, чтобы опубликовать маршрут');
         return null;
       }
-      final outcome = await _send(userId, explicit: true);
-      if (outcome != RouteDraftSyncOutcome.synced) {
-        if (outcome != RouteDraftSyncOutcome.conflict) {
-          _message('Не удалось опубликовать маршрут. Черновик сохранён.');
+      final needsSave =
+          state.draft.serverId == null || state.draft.unsynced || _dirty;
+      if (needsSave) {
+        await _persistLocal();
+        final outcome = await _send(userId, explicit: true, reportSaved: false);
+        if (outcome != RouteDraftSyncOutcome.synced &&
+            outcome != RouteDraftSyncOutcome.upToDate) {
+          if (outcome != RouteDraftSyncOutcome.conflict) {
+            _message('Не удалось опубликовать маршрут. Черновик сохранён.');
+          }
+          return null;
         }
-        return null;
       }
       // The send brought the stored draft up to date (server id, photo ids).
-      final prepared = await _drafts.load() ?? state.draft;
+      final prepared = needsSave
+          ? (await _drafts.load() ?? state.draft)
+          : state.draft;
       final preparedId = prepared.serverId;
       if (beforeSubmit != null && preparedId != null) {
         await beforeSubmit(preparedId);
@@ -1250,8 +1275,8 @@ class RoutePublishController extends StateNotifier<RoutePublishState> {
         });
         _message(
           submittedReceipt.awaitingCoauthors
-              ? 'Ждём согласия соавторов: маршрут уйдёт на проверку, когда '
-                    'все нажмут «Опубликовать»'
+              ? 'После согласия соавтора маршрут автоматически будет подан '
+                    'на публикацию'
               : submittedReceipt.revisionStatus == null
               ? 'Маршрут отправлен на модерацию'
               : 'Правка отправлена на проверку. В каталоге пока прежняя версия',

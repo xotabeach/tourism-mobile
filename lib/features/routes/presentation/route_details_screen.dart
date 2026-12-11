@@ -578,7 +578,7 @@ class _RouteDetailsScreenState extends ConsumerState<RouteDetailsScreen>
     final local = await drafts.load();
     if (!mounted) return;
     if (local?.serverId == route.id) {
-      _openPublishScreen();
+      _openPublishScreen(route.id);
       return;
     }
     // Черновик лежит локально, поэтому на другом телефоне его нет. Тянем
@@ -605,7 +605,7 @@ class _RouteDetailsScreenState extends ConsumerState<RouteDetailsScreen>
           .loadForEdit(route.id);
       await drafts.save(remote);
       if (!mounted) return;
-      _openPublishScreen();
+      _openPublishScreen(route.id);
     } on AppFailure catch (error) {
       if (mounted) _showMessage(error.message);
     } on Object {
@@ -613,17 +613,23 @@ class _RouteDetailsScreenState extends ConsumerState<RouteDetailsScreen>
     }
   }
 
-  void _openPublishScreen() {
+  void _openPublishScreen(String routeId) {
     // Tells the editor this is an edit of an existing route, so a live route's
     // copy is resumed here (and only here), never from the compose button.
     final editing = ref.read(routePublishEditingExistingProvider.notifier);
     editing.state = true;
+    ref.invalidate(routePublishControllerProvider(RoutePublishMode.production));
     unawaited(
       Navigator.of(context)
           .push(
             MaterialPageRoute<void>(builder: (_) => const RoutePublishScreen()),
           )
-          .whenComplete(() => editing.state = false),
+          .whenComplete(() {
+            editing.state = false;
+            ref
+              ..invalidate(routeDetailProvider(routeId))
+              ..invalidate(ownRouteDetailProvider(routeId));
+          }),
     );
   }
 

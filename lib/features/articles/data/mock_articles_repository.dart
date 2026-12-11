@@ -367,7 +367,7 @@ final class MockArticlesRepository implements ArticlesRepository {
       authorDisplayName: 'Вы',
       authorRankTitle: 'Новичок',
       body: body,
-      status: ArticleCommentStatus.pendingReview,
+      status: ArticleCommentStatus.published,
       replyToCommentId: replyToCommentId,
       createdAt: DateTime.now().toUtc(),
     );

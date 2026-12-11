@@ -364,7 +364,7 @@ final class MockRouteReviewsRepository implements RouteReviewsRepository {
       authorRankTitle: 'Новичок',
       body: body,
       rating: rating,
-      status: 'pending_review',
+      status: 'published',
       createdAt: DateTime.now().toUtc(),
       media: [
         for (var index = 0; index < imagePaths.length; index++)

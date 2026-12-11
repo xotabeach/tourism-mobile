@@ -26,6 +26,7 @@ import 'package:tourism_mobile/features/route_publish/presentation/author_point_
 import 'package:tourism_mobile/features/route_publish/presentation/publish_route_design_tokens.dart';
 import 'package:tourism_mobile/features/route_publish/presentation/route_coauthors_section.dart';
 import 'package:tourism_mobile/features/route_publish/presentation/route_place_picker_sheet.dart';
+import 'package:tourism_mobile/features/routes/application/routes_providers.dart';
 import 'package:tourism_mobile/features/routes/domain/route.dart';
 import 'package:tourism_mobile/features/routes/presentation/widgets/route_map_preview.dart';
 import 'package:tourism_mobile/features/routes/presentation/widgets/route_static_map.dart';
@@ -122,6 +123,10 @@ class _RoutePublishScreenState extends ConsumerState<RoutePublishScreen>
       unawaited(
         ref.read(routePublishControllerProvider(_mode).notifier).flush(),
       );
+    }
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
     }
     context.go('/');
   }
@@ -379,8 +384,15 @@ class _RoutePublishScreenState extends ConsumerState<RoutePublishScreen>
                                           selected: _coauthors,
                                           onChanged: (ids) =>
                                               setState(() => _coauthors = ids),
-                                          onLeft: () =>
-                                              context.go('/my-routes'),
+                                          onLeft: () {
+                                            if (Navigator.of(
+                                              context,
+                                            ).canPop()) {
+                                              Navigator.of(context).pop();
+                                            } else {
+                                              context.go('/my-routes');
+                                            }
+                                          },
                                         ),
                                         SizedBox(height: u(18)),
                                       ],
@@ -457,10 +469,11 @@ class _RoutePublishScreenState extends ConsumerState<RoutePublishScreen>
                 )
               else if (_mode == RoutePublishMode.production &&
                   state.draftsListOpen &&
-                  _otherDrafts(state, state.draft).isNotEmpty)
+                  state.serverDrafts.isNotEmpty)
                 Positioned.fill(
                   child: _DraftRecoveryOverlay(
-                    serverDrafts: _otherDrafts(state, state.draft),
+                    serverDrafts: state.serverDrafts,
+                    currentDraftId: state.draft.serverId,
                     busy: state.isOpeningDraft,
                     // An empty form: the choice is between a saved draft and
                     // a new route. Mid-edit: only a way back to the form.
@@ -633,11 +646,40 @@ class _RoutePublishScreenState extends ConsumerState<RoutePublishScreen>
               ref.invalidate(routeCoauthorsInfoProvider(routeId));
             },
     );
-    if (id != null && mounted) {
-      final userId = ref.read(sessionProvider).userId;
-      if (userId != null && userId.isNotEmpty) {
-        ref.invalidate(publicProfileProvider(userId));
+    if (!mounted) {
+      return;
+    }
+    if (id == null) {
+      final current = ref.read(routePublishControllerProvider(_mode));
+      final hasFieldError =
+          current.mediaError != null ||
+          current.titleError != null ||
+          current.startError != null ||
+          current.finishError != null ||
+          current.routeError != null;
+      if (hasFieldError && _scrollController.hasClients) {
+        unawaited(
+          _scrollController.animateTo(
+            0,
+            duration: AppMotion.normal,
+            curve: AppMotion.standard,
+          ),
+        );
       }
+      return;
+    }
+    setState(() => _coauthors = null);
+    final userId = ref.read(sessionProvider).userId;
+    if (userId != null && userId.isNotEmpty) {
+      ref.invalidate(publicProfileProvider(userId));
+    }
+    ref
+      ..invalidate(routeDetailProvider(id))
+      ..invalidate(ownRouteDetailProvider(id))
+      ..invalidate(routeCoauthorsInfoProvider(id));
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
       context.go('/my-routes');
     }
   }
@@ -1023,6 +1065,7 @@ class _DraftRecoveryOverlay extends StatefulWidget {
     required this.serverDrafts,
     required this.busy,
     required this.onOpenServerDraft,
+    this.currentDraftId,
     this.draft,
     this.onContinue,
     this.onStartNew,
@@ -1031,6 +1074,7 @@ class _DraftRecoveryOverlay extends StatefulWidget {
   });
 
   final RouteDraft? draft;
+  final String? currentDraftId;
 
   /// Other drafts the user has saved. Hidden behind a disclosure rather than
   /// listed up front: the local draft is what they were last working on, and
@@ -1155,6 +1199,7 @@ class _DraftRecoveryOverlayState extends State<_DraftRecoveryOverlay> {
                       if (draft == null)
                         _DraftList(
                           drafts: widget.serverDrafts,
+                          currentDraftId: widget.currentDraftId,
                           busy: widget.busy,
                           onOpen: (id) =>
                               unawaited(widget.onOpenServerDraft(id)),
@@ -1246,11 +1291,13 @@ class _DraftList extends StatelessWidget {
     required this.drafts,
     required this.busy,
     required this.onOpen,
+    this.currentDraftId,
   });
 
   static const double _maxHeight = 214;
 
   final List<RouteSummary> drafts;
+  final String? currentDraftId;
   final bool busy;
   final void Function(String routeId) onOpen;
 
@@ -1282,6 +1329,8 @@ class _DraftList extends StatelessWidget {
                   ? 'Маршрут без названия'
                   : draft.name.trim();
               final byAssistant = draft.source == 'generated';
+              final isCurrent =
+                  currentDraftId != null && draft.id == currentDraftId;
               return Semantics(
                 button: true,
                 label: byAssistant
@@ -1312,9 +1361,27 @@ class _DraftList extends StatelessWidget {
                                   height: 1.2,
                                 ),
                               ),
-                              if (byAssistant) ...[
+                              if (byAssistant || isCurrent) ...[
                                 const SizedBox(height: 6),
-                                const _AssistantDraftBadge(),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    if (isCurrent)
+                                      Text(
+                                        'Сейчас открыт',
+                                        style: PublishRouteDesignTokens.rubik(
+                                          fontSize: 12,
+                                          weight: FontWeight.w500,
+                                          color: PublishRouteDesignTokens
+                                              .primaryBlue,
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                    if (byAssistant)
+                                      const _AssistantDraftBadge(),
+                                  ],
+                                ),
                               ],
                             ],
                           ),
@@ -3298,7 +3365,7 @@ class PublishRouteActions extends StatelessWidget {
           loading: publishing,
           background: PublishRouteDesignTokens.dark,
           foreground: Colors.white,
-          onTap: publishing ? null : onPublish,
+          onTap: publishing || saving ? null : onPublish,
         ),
         SizedBox(height: u(8)),
         _RouteActionButton(
@@ -3313,7 +3380,7 @@ class PublishRouteActions extends StatelessWidget {
           background: PublishRouteDesignTokens.surface,
           foreground: PublishRouteDesignTokens.dark,
           border: PublishRouteDesignTokens.border,
-          onTap: saving ? null : onSave,
+          onTap: publishing || saving ? null : onSave,
         ),
       ],
     );

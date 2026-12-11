@@ -1,11 +1,8 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:tourism_mobile/core/design/app_colors.dart';
 import 'package:tourism_mobile/core/design/app_typography.dart';
 import 'package:tourism_mobile/core/design/components/app_notice.dart';
@@ -16,7 +13,6 @@ import 'package:tourism_mobile/features/companions/domain/companion_group.dart';
 import 'package:tourism_mobile/features/companions/presentation/companion_sheets.dart';
 import 'package:tourism_mobile/features/companions/presentation/flat/campfire_scene.dart';
 import 'package:tourism_mobile/features/companions/presentation/flat/flat_style.dart';
-import 'package:tourism_mobile/features/companions/presentation/flat/group_postcard.dart';
 import 'package:tourism_mobile/features/companions/presentation/flat/mountain_route.dart';
 import 'package:tourism_mobile/features/companions/presentation/group_design.dart';
 import 'package:tourism_mobile/routing/app_router.dart';
@@ -46,8 +42,6 @@ class _CompanionGroupScreenState extends ConsumerState<CompanionGroupScreen> {
   var _busy = false;
   var _departing = false;
   Timer? _poll;
-  final _hiddenOnCard = <String>{};
-  final _cardKey = GlobalKey();
 
   @override
   void initState() {
@@ -198,27 +192,6 @@ class _CompanionGroupScreenState extends ConsumerState<CompanionGroupScreen> {
         );
       }
     }
-  }
-
-  Future<void> _shareCard() async {
-    final boundary =
-        _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-    if (boundary == null) return;
-    final image = await boundary.toImage(pixelRatio: 3);
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    if (bytes == null) return;
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [
-          XFile.fromData(
-            bytes.buffer.asUint8List(),
-            mimeType: 'image/png',
-            name: 'krymtrip-group.png',
-          ),
-        ],
-        text: 'Прошли вместе: «${_group?.routeName ?? ''}». КрымТрип',
-      ),
-    );
   }
 
   @override
@@ -690,34 +663,6 @@ class _CompanionGroupScreenState extends ConsumerState<CompanionGroupScreen> {
             subtitle: _whereIs(member, progress),
             onTap: () => _openProfile(member.userId),
           ),
-        if (settled) ...[
-          const SizedBox(height: 24),
-          const GroupTitle('Открытка группы:'),
-          const SizedBox(height: 8),
-          RepaintBoundary(
-            key: _cardKey,
-            child: GroupPostcard(
-              routeName: group.routeName,
-              progress: progress,
-              hiddenUserIds: _hiddenOnCard,
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (_me != null)
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              value: !_hiddenOnCard.contains(_me),
-              title: const Text('Я на открытке'),
-              onChanged: (value) => setState(
-                () =>
-                    value ? _hiddenOnCard.remove(_me) : _hiddenOnCard.add(_me!),
-              ),
-            ),
-          GroupOutlineButton(
-            label: 'Поделиться открыткой',
-            onPressed: () => unawaited(_shareCard()),
-          ),
-        ],
         if (!settled && me?.state == CompanionMemberState.joined) ...[
           const SizedBox(height: 20),
           GroupDangerButton(

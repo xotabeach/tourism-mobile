@@ -533,7 +533,7 @@ class _ArticleCommentComposerState
       if (!mounted) return;
       _controller.clear();
       widget.onSubmitted();
-      showAppNotice(context, 'Комментарий отправлен на модерацию');
+      showAppNotice(context, 'Комментарий опубликован');
     } on AppFailure catch (error) {
       if (mounted) {
         showAppNotice(context, error.message);
