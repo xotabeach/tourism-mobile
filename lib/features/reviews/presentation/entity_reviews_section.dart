@@ -766,9 +766,7 @@ class _ReviewComposerState extends ConsumerState<_ReviewComposer>
       }
       showAppNotice(
         context,
-        widget.replyTo == null
-            ? 'Отзыв отправлен на модерацию'
-            : 'Ответ отправлен на модерацию',
+        widget.replyTo == null ? 'Отзыв опубликован' : 'Ответ опубликован',
       );
     } on AppFailure catch (error) {
       if (!mounted) {

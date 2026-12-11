@@ -167,7 +167,7 @@ final class MockPlaceReviewsRepository implements PlaceReviewsRepository {
       authorRankTitle: 'Новичок',
       body: body,
       rating: rating,
-      status: 'pending_review',
+      status: 'published',
       createdAt: DateTime.now().toUtc(),
       media: [
         for (var i = 0; i < imagePaths.length; i++)

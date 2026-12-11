@@ -1,10 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:tourism_mobile/core/design/app_iconography.dart';
-import 'package:tourism_mobile/features/route_publish/application/route_draft_providers.dart';
+import 'package:tourism_mobile/core/design/components/app_notice.dart';
+import 'package:tourism_mobile/core/storage/memory_secure_storage.dart';
+import 'package:tourism_mobile/core/theme/app_theme.dart';
+import 'package:tourism_mobile/features/my_routes/presentation/my_routes_screen.dart';
+import 'package:tourism_mobile/features/route_publish/application/route_draft_sync.dart';
+import 'package:tourism_mobile/features/route_publish/application/route_publish_controller.dart';
+import 'package:tourism_mobile/features/route_publish/data/api_route_publication_repository.dart';
 import 'package:tourism_mobile/features/route_publish/data/route_coauthors_repository.dart';
+import 'package:tourism_mobile/features/route_publish/data/route_draft_media_store.dart';
+import 'package:tourism_mobile/features/route_publish/data/route_media_picker.dart';
+import 'package:tourism_mobile/features/route_publish/domain/publish_route.dart';
+import 'package:tourism_mobile/features/route_publish/domain/route_publish_repository.dart';
 import 'package:tourism_mobile/features/route_publish/presentation/route_coauthors_section.dart';
+import 'package:tourism_mobile/features/route_publish/presentation/route_publish_screen.dart';
+import 'package:tourism_mobile/features/routes/application/routes_providers.dart';
+import 'package:tourism_mobile/features/routes/data/mock_routes_repository.dart';
 import 'package:tourism_mobile/features/routes/domain/route.dart';
 import 'package:tourism_mobile/features/routes/presentation/widgets/coauthor_avatars.dart';
 import 'package:tourism_mobile/features/routes/presentation/widgets/route_hero_card.dart';
@@ -38,6 +54,139 @@ Widget _host(Widget child, {List<Override> overrides = const []}) =>
     );
 
 void main() {
+  test('publishing waits for an explicit save to finish', () async {
+    final drafts = _MemDrafts()
+      ..value = RouteDraft.golden().copyWith(
+        serverId: 'coauthored-1',
+        ownerUserId: 'mock-user',
+        title: 'Вместе по яйле',
+        // The visual golden intentionally has identical endpoints; this
+        // regression needs a route that can actually pass publication.
+        finish: const RouteLocation(
+          id: 'race-finish',
+          name: 'Финиш',
+          subtitle: 'Крым',
+          lat: 44.5,
+          lng: 34.2,
+        ),
+      );
+    final publication = _AwaitingCoauthorsPub()..pauseSave = Completer<void>();
+    final media = _NoopStore();
+    final controller = RoutePublishController(
+      mode: RoutePublishMode.production,
+      userId: 'mock-user',
+      editingExisting: true,
+      drafts: drafts,
+      mediaPicker: _EmptyPicker(),
+      mediaStore: media,
+      publication: publication,
+      routes: MockRoutesRepository(),
+      sync: RouteDraftSyncService(
+        drafts: drafts,
+        publication: publication,
+        mediaStore: media,
+        storage: MemorySecureStorage(),
+      ),
+    );
+    addTearDown(controller.dispose);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    final save = controller.saveDraft();
+    await publication.saveStarted.future.timeout(const Duration(seconds: 2));
+    expect(controller.state.isSaving, isTrue);
+    expect(await controller.publish(), isNull);
+    expect(publication.submits, 0);
+    publication.pauseSave!.complete();
+    await save;
+    expect(controller.state.isSaving, isFalse);
+    expect(await controller.publish(), 'coauthored-1');
+    expect(publication.submits, 1);
+  });
+
+  testWidgets('the consent notice survives navigation after publishing', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(393, 852);
+    addTearDown(tester.view.reset);
+    final drafts = _MemDrafts()
+      ..value = const RouteDraft(
+        serverId: 'coauthored-1',
+        ownerUserId: 'mock-user',
+        title: 'Вместе по яйле',
+        start: RouteLocation(
+          id: 'p1',
+          name: 'Старт',
+          subtitle: 'Крым',
+          lat: 44.4,
+          lng: 34.1,
+        ),
+        finish: RouteLocation(
+          id: 'p2',
+          name: 'Финиш',
+          subtitle: 'Крым',
+          lat: 44.5,
+          lng: 34.2,
+        ),
+        media: [
+          RouteMediaItem(
+            id: 'm1',
+            path: 'assets/images/publish_photo_1.jpg',
+            kind: RouteMediaKind.image,
+            isAsset: true,
+          ),
+        ],
+      );
+    final publication = _AwaitingCoauthorsPub();
+    final router = GoRouter(
+      initialLocation: '/publish',
+      routes: [
+        GoRoute(
+          path: '/publish',
+          builder: (_, _) => const RoutePublishScreen(),
+        ),
+        GoRoute(
+          path: '/my-routes',
+          builder: (_, _) => const Scaffold(body: MyRoutesScreen()),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...testSessionOverrides(onboardingCompleted: true),
+          routeDraftRepositoryProvider.overrideWithValue(drafts),
+          routePublicationRepositoryProvider.overrideWithValue(publication),
+          routeDraftMediaStoreProvider.overrideWithValue(_NoopStore()),
+          routePublishEditingExistingProvider.overrideWith((ref) => true),
+          routeCoauthorsRepositoryProvider.overrideWithValue(_Coauthor()),
+          routesRepositoryProvider.overrideWithValue(MockRoutesRepository()),
+        ],
+        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final publish = find.text('Опубликовать маршрут');
+    await tester.ensureVisible(publish);
+    await tester.tap(publish);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(MyRoutesScreen), findsOneWidget);
+    expect(
+      find.text(
+        'После согласия соавтора маршрут автоматически будет подан на публикацию',
+      ),
+      findsOneWidget,
+    );
+    expect(publication.submits, 1);
+    expect(publication.saves, 0);
+    expect(tester.takeException(), isNull);
+    dismissAppNotice();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('a route reads its co-authors and names them all', () {
     final route = RouteSummary.fromJson({
       'id': 'r1',
@@ -217,4 +366,161 @@ void main() {
     await tester.pump();
     expect(left, isTrue);
   });
+
+  test(
+    'co-authored publish skips redundant save when clean and shows consent notice',
+    () async {
+      final drafts = _MemDrafts()
+        ..value = const RouteDraft(
+          serverId: 'coauthored-1',
+          ownerUserId: 'mock-user',
+          title: 'Вместе по яйле',
+          start: RouteLocation(
+            id: 'p1',
+            name: 'Старт',
+            subtitle: 'Крым',
+            lat: 44.4,
+            lng: 34.1,
+          ),
+          finish: RouteLocation(
+            id: 'p2',
+            name: 'Финиш',
+            subtitle: 'Крым',
+            lat: 44.5,
+            lng: 34.2,
+          ),
+          media: [
+            RouteMediaItem(
+              id: 'm1',
+              path: '/media/routes/1.webp',
+              kind: RouteMediaKind.image,
+              isRemote: true,
+            ),
+          ],
+        );
+      final pub = _AwaitingCoauthorsPub();
+      final mediaStore = _NoopStore();
+      final controller = RoutePublishController(
+        mode: RoutePublishMode.production,
+        userId: 'mock-user',
+        editingExisting: true,
+        drafts: drafts,
+        mediaPicker: _EmptyPicker(),
+        mediaStore: mediaStore,
+        publication: pub,
+        routes: MockRoutesRepository(),
+        sync: RouteDraftSyncService(
+          drafts: drafts,
+          publication: pub,
+          mediaStore: mediaStore,
+          storage: MemorySecureStorage(),
+        ),
+      );
+      addTearDown(controller.dispose);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      final id = await controller.publish();
+      expect(id, 'coauthored-1');
+      expect(pub.saves, 0);
+      expect(pub.submits, 1);
+      expect(
+        controller.state.message,
+        'После согласия соавтора маршрут автоматически будет подан на публикацию',
+      );
+    },
+  );
+}
+
+class _MemDrafts implements RouteDraftRepository {
+  RouteDraft? value;
+
+  @override
+  Future<void> delete() async => value = null;
+
+  @override
+  Future<RouteDraft?> load() async => value;
+
+  @override
+  Future<void> save(RouteDraft draft) async => value = draft;
+}
+
+class _EmptyPicker implements RouteMediaPicker {
+  @override
+  Future<RouteMediaItem?> pick(RouteMediaSource source) async => null;
+
+  @override
+  Future<List<RouteMediaItem>> pickMany(
+    RouteMediaSource source, {
+    required int limit,
+  }) async => const [];
+}
+
+class _NoopStore implements RouteDraftMediaStore {
+  @override
+  Future<void> clearAll() async {}
+
+  @override
+  Future<String> keep(String path) async => path;
+
+  @override
+  Future<void> purgeExpired({Set<String> inUse = const {}}) async {}
+
+  @override
+  Future<String?> resolve(String path) async => path;
+}
+
+class _AwaitingCoauthorsPub implements RoutePublicationRepository {
+  static const _inner = InMemoryRoutePublicationRepository();
+  var saves = 0;
+  var submits = 0;
+  final saveStarted = Completer<void>();
+  Completer<void>? pauseSave;
+
+  @override
+  Future<void> discardDraft(String routeId) => _inner.discardDraft(routeId);
+
+  @override
+  Future<void> discardRevision(String routeId) =>
+      _inner.discardRevision(routeId);
+
+  @override
+  Future<RouteDraft> loadForEdit(String routeId) => _inner.loadForEdit(routeId);
+
+  @override
+  Future<RouteDraftPreview> previewRoute({
+    required List<String> placeIds,
+    String transportMode = 'walk',
+    List<Map<String, Object?>> authorPoints = const [],
+  }) => _inner.previewRoute(
+    placeIds: placeIds,
+    transportMode: transportMode,
+    authorPoints: authorPoints,
+  );
+
+  @override
+  Future<RoutePublicationReceipt> saveDraft(
+    RouteDraft draft, {
+    void Function(String localMediaId, String serverMediaId)? onMediaUploaded,
+  }) async {
+    saves++;
+    if (!saveStarted.isCompleted) saveStarted.complete();
+    await pauseSave?.future;
+    return _inner.saveDraft(draft, onMediaUploaded: onMediaUploaded);
+  }
+
+  @override
+  Future<RoutePublicationReceipt> submit(RouteDraft draft) async {
+    submits++;
+    return RoutePublicationReceipt(
+      id: draft.serverId!,
+      status: RoutePublicationStatus.draft,
+      updatedAt: DateTime.utc(2026, 12, 8),
+      awaitingCoauthors: true,
+    );
+  }
+
+  @override
+  Future<RoutePublicationReceipt> withdraw(String routeId) =>
+      _inner.withdraw(routeId);
 }

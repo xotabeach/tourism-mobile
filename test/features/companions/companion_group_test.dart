@@ -255,6 +255,50 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('settled group keeps the mountain and omits the old postcard', (
+    tester,
+  ) async {
+    final repo = _Repo(
+      CompanionGroup.fromJson(_groupJson(status: 'settled', myState: 'joined')),
+      walk: const CompanionProgress(
+        groupId: 'g1',
+        status: CompanionGroupStatus.settled,
+        stops: [
+          CompanionStop(position: 1, placeName: 'Ротонда'),
+          CompanionStop(position: 2, placeName: 'Маяк'),
+        ],
+        members: [
+          CompanionMemberProgress(
+            userId: 'anna',
+            displayName: 'Анна',
+            status: CompanionRunStatus.finished,
+            lastPosition: 2,
+            reached: true,
+          ),
+          CompanionMemberProgress(
+            userId: 'mock-user',
+            displayName: 'Никита',
+            status: CompanionRunStatus.finished,
+            lastPosition: 2,
+            reached: true,
+          ),
+        ],
+        summary: CompanionSummary(
+          settled: true,
+          startedCount: 2,
+          reachedCount: 2,
+          everyoneReached: true,
+        ),
+      ),
+    );
+    await _open(tester, repo);
+    expect(find.text('Маршрут пройден:'), findsOneWidget);
+    expect(find.byType(MountainRoute), findsOneWidget);
+    expect(find.byType(GroupPostcard), findsNothing);
+    expect(find.text('Открытка группы:'), findsNothing);
+    await _close(tester);
+  });
+
   testWidgets('on the way one can still leave, after a question', (
     tester,
   ) async {
