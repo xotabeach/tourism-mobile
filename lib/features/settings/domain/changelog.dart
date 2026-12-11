@@ -55,7 +55,7 @@ class AppRelease {
 const appChangelog = <AppRelease>[
   AppRelease(
     version: '0.4.2',
-    inProgress: true,
+    date: '11 декабря 2026',
     entries: [
       ChangelogEntry(
         ChangeKind.changed,
