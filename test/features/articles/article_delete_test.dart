@@ -403,15 +403,19 @@ void main() {
       final subscriptions = [
         for (final provider in providers) container.listen(provider, (_, _) {}),
       ];
-      for (final provider in providers)
+      for (final provider in providers) {
         expect((await container.read(provider.future)).total, 1);
+      }
       await _prompt(tester);
       await tester.tap(find.text('Удалить'));
       await tester.pumpAndSettle();
-      for (final provider in providers)
+      for (final provider in providers) {
         expect((await container.read(provider.future)).items, isEmpty);
+      }
       expect(container.read(articleContentRevisionProvider), 1);
-      for (final subscription in subscriptions) subscription.close();
+      for (final subscription in subscriptions) {
+        subscription.close();
+      }
       await _close(tester, router);
     },
   );
