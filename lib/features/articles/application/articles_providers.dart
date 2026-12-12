@@ -65,6 +65,12 @@ final homeArticlesViewerProvider = Provider<ArticleFeedViewer>((ref) {
   );
 });
 
+/// Refresh imperative paginated lists as well as Riverpod feeds after deletion.
+final articleContentRevisionProvider = StateProvider<int>((ref) {
+  ref.watch(homeArticlesViewerProvider);
+  return 0;
+});
+
 final _homeArticlesCacheProvider = Provider<ApiCache<int, ArticleListPage>>((
   ref,
 ) {
@@ -169,6 +175,25 @@ final articleRelatedProvider = FutureProvider.autoDispose
       }
       return ref.watch(articlesRepositoryProvider).listRelated(key.articleId);
     });
+
+/// A deleted article must leave cached home and related feeds immediately.
+void invalidateDeletedArticle(ProviderContainer container, Article article) {
+  container.read(articleContentRevisionProvider.notifier).state++;
+  container.read(_homeArticlesCacheProvider).invalidate();
+  container.read(_articleDetailsCacheProvider).invalidate(article.id);
+  container.invalidate(homeArticlesProvider);
+  container.invalidate(myArticlesProvider);
+  container.invalidate(savedArticlesProvider);
+  container.invalidate(articlesByAuthorProvider(article.authorUserId));
+  container.invalidate(articleRelatedProvider);
+  container.invalidate(articleDetailsProvider);
+  if (article.relatedRouteId case final routeId?) {
+    container.invalidate(articlesForRouteProvider(routeId));
+  }
+  if (article.relatedPlaceId case final placeId?) {
+    container.invalidate(articlesForPlaceProvider(placeId));
+  }
+}
 
 /// Optimistic like overlay, keyed by article id — `null` means "trust the
 /// article's own `likeCount`/`likedByMe`". Deliberately not an
