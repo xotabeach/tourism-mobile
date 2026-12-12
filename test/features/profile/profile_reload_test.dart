@@ -6,6 +6,7 @@ import 'package:tourism_mobile/core/cache/api_cache.dart';
 import 'package:tourism_mobile/core/config/app_config.dart';
 import 'package:tourism_mobile/core/network/connectivity_provider.dart';
 import 'package:tourism_mobile/core/storage/memory_secure_storage.dart';
+import 'package:tourism_mobile/core/theme/app_images.dart';
 import 'package:tourism_mobile/features/auth/data/auth_repository_impl.dart';
 import 'package:tourism_mobile/features/onboarding/application/session_provider.dart';
 import 'package:tourism_mobile/features/profile/application/profile_providers.dart';
@@ -37,12 +38,17 @@ class _Session extends SessionController {
 
 class _Profiles implements PublicProfileRepository {
   var fetches = 0;
+  String? coverUrl;
 
   @override
   Future<PublicProfileBundle> fetch(String userId) async {
     fetches++;
     return PublicProfileBundle(
-      user: PublicUserProfile(id: userId, displayName: 'Никита'),
+      user: PublicUserProfile(
+        id: userId,
+        displayName: 'Никита',
+        coverUrl: coverUrl,
+      ),
       routes: const [],
     );
   }
@@ -67,6 +73,54 @@ class _Cache implements OfflineOwnRoutesCache {
 }
 
 void main() {
+  for (final fixture in [
+    (local: '/media/old-default.webp', remote: null, expected: null),
+    (
+      local: '/media/old-default.webp',
+      remote: '/media/custom.webp',
+      expected: 'http://localhost:8000/media/custom.webp',
+    ),
+    (
+      local: 'file:///pending-cover.webp',
+      remote: null,
+      expected: 'file:///pending-cover.webp',
+    ),
+  ]) {
+    test(
+      'own cover follows server reset while retaining a pending local upload: $fixture',
+      () async {
+        final session = _Session();
+        session.replace(session.state.copyWith(coverUrl: fixture.local));
+        final profiles = _Profiles()..coverUrl = fixture.remote;
+        final container = ProviderContainer(
+          overrides: [
+            appConfigProvider.overrideWithValue(
+              const AppConfig(
+                environment: AppEnvironment.local,
+                apiBaseUrl: 'http://localhost:8000',
+                appName: 'test',
+                dataSource: AppDataSource.api,
+              ),
+            ),
+            sessionProvider.overrideWith((ref) => session),
+            publicProfileRepositoryProvider.overrideWithValue(profiles),
+            achievementsRepositoryProvider.overrideWithValue(
+              AchievementsRepository(Dio(), mock: true),
+            ),
+            routesRepositoryProvider.overrideWithValue(MockRoutesRepository()),
+            offlineOwnRoutesCacheProvider.overrideWithValue(_Cache()),
+          ],
+        );
+        addTearDown(container.dispose);
+        final snapshot = await container.read(
+          publicProfileProvider('me').future,
+        );
+        expect(snapshot.coverImageUrl, fixture.expected);
+        expect(snapshot.coverImageAsset, AppImages.defaultProfileCover);
+      },
+    );
+  }
+
   testWidgets('mounted personal data expires after ten minutes', (
     tester,
   ) async {

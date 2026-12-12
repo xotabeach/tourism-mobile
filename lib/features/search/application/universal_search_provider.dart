@@ -66,7 +66,7 @@ final universalSearchProvider = FutureProvider.autoDispose
           PublicUserProfile(
             id: 'mock-user',
             displayName: 'Никита Можаров',
-            coverUrl: AppImages.welcomeSunset,
+            coverUrl: AppImages.defaultProfileCover,
             travelPoints: 12500,
             rankSlug: 'advanced_hiker',
             rankTitle: 'Продвинутый пешеход',
