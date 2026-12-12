@@ -311,10 +311,11 @@ final publicProfileProvider = FutureProvider.family<ProfileSnapshot, String>((
           ownSnapshot.avatarImageUrl,
           bundle.user.avatarUrl,
         ),
-        coverImageUrl: ownImage(
-          ownSnapshot.coverImageUrl,
-          bundle.user.coverUrl,
-        ),
+        // A server-side cover reset must also clear an old URL cached in the
+        // session. Only an upload preview not sent yet may override the API.
+        coverImageUrl: ownSnapshot.coverImageUrl?.startsWith('file://') == true
+            ? ownSnapshot.coverImageUrl
+            : resolve(bundle.user.coverUrl),
         achievementPages: achievementPages,
         publishedRoutes: ownRoutes.items,
         likedByMe: false,

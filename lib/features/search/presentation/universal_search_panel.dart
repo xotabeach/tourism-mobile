@@ -401,13 +401,11 @@ class _DiscoveryCardShell extends StatelessWidget {
 }
 
 Widget _profileCoverBackground(AppConfig config, PublicUserProfile profile) {
-  final fallback = AppImages.routeFallbackAsset(profile.id);
-  if (profile.coverUrl == null || profile.coverUrl!.isEmpty) {
-    return Image.asset(fallback, fit: BoxFit.cover);
-  }
+  const fallback = AppImages.defaultProfileCover;
   return Image(
     image: _mediaProvider(config, profile.coverUrl, fallback: fallback),
     fit: BoxFit.cover,
+    errorBuilder: (_, _, _) => Image.asset(fallback, fit: BoxFit.cover),
   );
 }
 

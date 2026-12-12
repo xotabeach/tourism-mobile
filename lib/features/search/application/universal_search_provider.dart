@@ -33,6 +33,7 @@ class UniversalSearchResults {
 
 final universalSearchProvider = FutureProvider.autoDispose
     .family<UniversalSearchResults, String>((ref, rawQuery) async {
+      ref.watch(articleContentRevisionProvider);
       final query = rawQuery.trim();
       if (query.runes.length < 2) {
         return const UniversalSearchResults();
@@ -66,7 +67,7 @@ final universalSearchProvider = FutureProvider.autoDispose
           PublicUserProfile(
             id: 'mock-user',
             displayName: 'Никита Можаров',
-            coverUrl: AppImages.welcomeSunset,
+            coverUrl: AppImages.defaultProfileCover,
             travelPoints: 12500,
             rankSlug: 'advanced_hiker',
             rankTitle: 'Продвинутый пешеход',

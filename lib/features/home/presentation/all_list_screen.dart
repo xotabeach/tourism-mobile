@@ -277,6 +277,7 @@ class _AllListScreenState extends ConsumerState<AllListScreen> {
       _offset = 0;
       _total = 0;
       _error = false;
+      _loading = false;
     });
     await _loadNextPage();
   }
@@ -320,6 +321,9 @@ class _AllListScreenState extends ConsumerState<AllListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(articleContentRevisionProvider, (_, _) {
+      if (_mode == HomeListMode.articles) unawaited(_refresh());
+    });
     final itemCount = switch (_mode) {
       HomeListMode.routes => _routeItems.length,
       HomeListMode.places => _placeItems.length,
