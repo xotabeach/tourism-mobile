@@ -24,6 +24,8 @@ import 'package:tourism_mobile/features/articles/presentation/widgets/tag_chip_p
 import 'package:tourism_mobile/features/companions/presentation/user_avatar.dart';
 import 'package:tourism_mobile/features/onboarding/application/session_provider.dart';
 import 'package:tourism_mobile/features/places/application/places_providers.dart';
+import 'package:tourism_mobile/features/profile/application/profile_providers.dart';
+import 'package:tourism_mobile/features/profile/presentation/user_content_list_screen.dart';
 import 'package:tourism_mobile/features/routes/application/routes_providers.dart';
 import 'package:tourism_mobile/routing/app_router.dart';
 
@@ -35,7 +37,7 @@ final _reactionPendingProvider = StateProvider.autoDispose
       return false;
     });
 
-class ArticleDetailsScreen extends ConsumerWidget {
+class ArticleDetailsScreen extends ConsumerStatefulWidget {
   const ArticleDetailsScreen({
     required this.articleId,
     this.focusCommentId,
@@ -51,7 +53,80 @@ class ArticleDetailsScreen extends ConsumerWidget {
   final String? focusCommentId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ArticleDetailsScreen> createState() =>
+      _ArticleDetailsScreenState();
+}
+
+class _ArticleDetailsScreenState extends ConsumerState<ArticleDetailsScreen> {
+  bool _deleteBusy = false;
+
+  Future<void> _deleteArticle(Article article) async {
+    if (_deleteBusy) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final viewer = container.read(homeArticlesViewerProvider);
+    if (!viewer.isAuthenticated || viewer.userId != article.authorUserId) {
+      return;
+    }
+    final repository = container.read(articlesRepositoryProvider);
+    final articleRoute = ModalRoute.of(context);
+    setState(() => _deleteBusy = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Удалить статью?'),
+          content: const Text(
+            'Статья исчезнет из профиля и ленты. Отменить удаление в приложении нельзя.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Отмена'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              child: const Text('Удалить'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true ||
+          !mounted ||
+          container.read(homeArticlesViewerProvider) != viewer) {
+        return;
+      }
+      await repository.deleteArticle(article.id);
+      if (container.read(homeArticlesViewerProvider) != viewer) return;
+      if (mounted && articleRoute?.isCurrent == true) {
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/profile');
+        }
+      }
+      invalidateDeletedArticle(container, article);
+      container.invalidate(publicProfileProvider(article.authorUserId));
+      container.invalidate(userAllArticlesProvider(article.authorUserId));
+    } on AppFailure catch (error) {
+      if (mounted && container.read(homeArticlesViewerProvider) == viewer) {
+        showAppNotice(context, error.message);
+      }
+    } on Object {
+      if (mounted && container.read(homeArticlesViewerProvider) == viewer) {
+        showAppNotice(
+          context,
+          'Не удалось удалить статью. Попробуйте ещё раз.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _deleteBusy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final articleId = widget.articleId;
     final viewer = ref.watch(homeArticlesViewerProvider);
     final request = (articleId: articleId, viewer: viewer);
     final articleAsync = ref.watch(articleDetailsProvider(request));
@@ -59,6 +134,7 @@ class ArticleDetailsScreen extends ConsumerWidget {
     final selfUserId = ref.watch(sessionProvider).userId;
     final article = articleAsync.valueOrNull;
     final canEdit =
+        viewer.isAuthenticated &&
         article != null &&
         selfUserId != null &&
         selfUserId == article.authorUserId &&
@@ -91,12 +167,28 @@ class ArticleDetailsScreen extends ConsumerWidget {
               child: _RoundHeaderButton(
                 icon: Icons.edit_outlined,
                 semanticLabel: 'Редактировать статью',
-                onTap: () => unawaited(
-                  context.pushNamed(
-                    AppRouteNames.articleEditor,
-                    queryParameters: {'articleId': articleId},
-                  ),
-                ),
+                onTap: _deleteBusy
+                    ? null
+                    : () => unawaited(
+                        context.pushNamed(
+                          AppRouteNames.articleEditor,
+                          queryParameters: {'articleId': articleId},
+                        ),
+                      ),
+              ),
+            ),
+          if (canEdit)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: _RoundHeaderButton(
+                icon: Icons.delete_outline_rounded,
+                semanticLabel: _deleteBusy
+                    ? 'Удаление статьи'
+                    : 'Удалить статью',
+                busy: _deleteBusy,
+                onTap: _deleteBusy
+                    ? null
+                    : () => unawaited(_deleteArticle(article)),
               ),
             )
           else
@@ -157,7 +249,7 @@ class ArticleDetailsScreen extends ConsumerWidget {
           child: _ArticleBody(
             key: ValueKey(request),
             article: article,
-            focusCommentId: focusCommentId,
+            focusCommentId: widget.focusCommentId,
           ),
         ),
       ),
@@ -992,16 +1084,19 @@ class _RoundHeaderButton extends StatelessWidget {
     required this.icon,
     required this.semanticLabel,
     required this.onTap,
+    this.busy = false,
   });
 
   final IconData icon;
   final String semanticLabel;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
+      enabled: onTap != null,
       label: semanticLabel,
       child: Material(
         color: AppColors.primaryInk,
@@ -1012,7 +1107,18 @@ class _RoundHeaderButton extends StatelessWidget {
           child: SizedBox(
             width: 44,
             height: 44,
-            child: Icon(icon, color: Colors.white, size: 20),
+            child: busy
+                ? const Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    ),
+                  )
+                : Icon(icon, color: Colors.white, size: 20),
           ),
         ),
       ),

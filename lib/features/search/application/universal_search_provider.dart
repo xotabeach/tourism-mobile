@@ -33,6 +33,7 @@ class UniversalSearchResults {
 
 final universalSearchProvider = FutureProvider.autoDispose
     .family<UniversalSearchResults, String>((ref, rawQuery) async {
+      ref.watch(articleContentRevisionProvider);
       final query = rawQuery.trim();
       if (query.runes.length < 2) {
         return const UniversalSearchResults();
